@@ -3,13 +3,23 @@ import * as THREE from "three";
 
 import {
   type Quad,
-  type Surface
+  type Surface,
+  type ProjectionMode
 } from "@projection/shared";
 
 import {
   ProjectionSurfaceMesh
 } from "../surfaces/surface.mesh";
 
+import {
+  CalibrationMesh
+} from "../surfaces/calibration.mesh";
+
+interface SurfaceRenderEntry {
+  projection: ProjectionSurfaceMesh;
+  calibration: CalibrationMesh;
+  visible: boolean;
+}
 
 export interface SurfaceScene {
   loadSurfaces: (surfaces: Surface[]) => void;
@@ -25,19 +35,40 @@ export interface SurfaceScene {
     cleanup?: () => void
   ) => boolean;
 
+  setMode: (mode: ProjectionMode) => void;
+
+  getMode: () => ProjectionMode;
+
   dispose: () => void;
 }
-
 
 export function createSurfaceScene(
   scene: THREE.Scene
 ): SurfaceScene {
-  const surfaceMeshes = new Map<string, ProjectionSurfaceMesh>();
+  const surfaceMeshes =
+    new Map<string, SurfaceRenderEntry>();
+
+  let currentMode: ProjectionMode = "projection";
+
+  function applyVisibility(
+    entry: SurfaceRenderEntry
+  ): void {
+    entry.projection.setVisible(
+      entry.visible && currentMode === "projection"
+    );
+
+    entry.calibration.setVisible(
+      entry.visible && currentMode === "calibration"
+    );
+  }
 
   function clearSurfaces(): void {
-    for (const surface of surfaceMeshes.values()) {
-      scene.remove(surface.getMesh());
-      surface.dispose();
+    for (const entry of surfaceMeshes.values()) {
+      scene.remove(entry.projection.getMesh());
+      scene.remove(entry.calibration.getObject());
+
+      entry.projection.dispose();
+      entry.calibration.dispose();
     }
 
     surfaceMeshes.clear();
@@ -48,49 +79,78 @@ export function createSurfaceScene(
       clearSurfaces();
 
       for (const surfaceData of surfaces) {
-        const surface = new ProjectionSurfaceMesh(
+        const projection = new ProjectionSurfaceMesh(
           surfaceData.corners
         );
 
-        surface.setVisible(surfaceData.visible);
-        surface.setOpacity(surfaceData.opacity);
-        surface.setZIndex(surfaceData.zIndex);
+        const calibration = new CalibrationMesh(
+          surfaceData.corners
+        );
 
-        scene.add(surface.getMesh());
+        projection.setOpacity(surfaceData.opacity);
+        projection.setZIndex(surfaceData.zIndex);
 
-        surfaceMeshes.set(surfaceData.id, surface);
+        calibration.setOpacity(surfaceData.opacity);
+        calibration.setZIndex(surfaceData.zIndex);
+
+        const entry: SurfaceRenderEntry = {
+          projection,
+          calibration,
+          visible: surfaceData.visible
+        };
+
+        applyVisibility(entry);
+
+        scene.add(projection.getMesh());
+        scene.add(calibration.getObject());
+
+        surfaceMeshes.set(surfaceData.id, entry);
       }
     },
 
-    updateSurface(surfaceId: string, corners: Quad): boolean {
-      const surface = surfaceMeshes.get(surfaceId);
+    updateSurface(
+      surfaceId: string,
+      corners: Quad
+    ): boolean {
+      const entry = surfaceMeshes.get(surfaceId);
 
-      if (!surface) {
+      if (!entry) {
         return false;
       }
 
-      surface.updateCorners(corners);
+      entry.projection.updateCorners(corners);
+      entry.calibration.updateCorners(corners);
 
       return true;
     },
 
-   
     setSurfaceTexture(
       surfaceId: string,
       texture: THREE.Texture | null,
       cleanup?: () => void
     ): boolean {
-      const surface = surfaceMeshes.get(surfaceId);
+      const entry = surfaceMeshes.get(surfaceId);
 
-      if (!surface) {
+      if (!entry) {
         return false;
       }
 
-      surface.setTexture(texture, cleanup);
+      entry.projection.setTexture(texture, cleanup);
 
       return true;
     },
 
+    setMode(mode: ProjectionMode): void {
+      currentMode = mode;
+
+      for (const entry of surfaceMeshes.values()) {
+        applyVisibility(entry);
+      }
+    },
+
+    getMode(): ProjectionMode {
+      return currentMode;
+    },
 
     dispose(): void {
       clearSurfaces();

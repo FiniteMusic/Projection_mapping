@@ -32,6 +32,15 @@ export interface SessionStatePayload {
     status: ProjectionSessionStatus;
     playerConnectionStatus: PlayerConnectionStatus;
 }
+export type ProjectionMode = "calibration" | "projection";
+export interface ProjectionModeUpdatePayload {
+    sessionId: UUID;
+    mode: ProjectionMode;
+}
+export interface ProjectionModeUpdatedPayload {
+    sessionId: UUID;
+    mode: ProjectionMode;
+}
 /**
  * Escena completa que recibe el reproductor.
  *
@@ -43,6 +52,7 @@ export interface SceneLoadPayload {
     project: Project;
     surfaces: Surface[];
     media: MediaAsset[];
+    mode: ProjectionMode;
 }
 /**
  * Notificación de creación de superficie.
@@ -183,6 +193,7 @@ export interface ClientToServerEvents {
     "media:pause": (payload: MediaPausePayload, callback: (response: SocketAck<SocketOperationAccepted>) => void) => void;
     "media:seek": (payload: MediaSeekPayload, callback: (response: SocketAck<SocketOperationAccepted>) => void) => void;
     "media:state": (payload: MediaPlaybackStatePayload) => void;
+    "projection:mode:update": (payload: ProjectionModeUpdatePayload, callback: (response: SocketAck<ProjectionModeUpdatedPayload>) => void) => void;
 }
 /**
  * Eventos emitidos por el servidor
@@ -199,6 +210,7 @@ export interface ServerToClientEvents {
     "media:pause": (payload: MediaPausePayload) => void;
     "media:seek": (payload: MediaSeekPayload) => void;
     "media:state": (payload: MediaPlaybackStatePayload) => void;
+    "projection:mode:updated": (payload: ProjectionModeUpdatedPayload) => void;
 }
 /**
  * Eventos utilizados para comunicar

@@ -19,7 +19,7 @@ import type {
  */
 export const CLIENT_SOCKET_EVENTS = {
   SESSION_JOIN: "session:join",
-
+  PROJECTION_MODE_UPDATE: "projection:mode:update",
   SURFACE_UPDATE: "surface:update",
 
   MEDIA_PLAY: "media:play",
@@ -38,7 +38,7 @@ export const CLIENT_SOCKET_EVENTS = {
 
 export const SERVER_SOCKET_EVENTS = {
   SESSION_STATE: "session:state",
-
+  PROJECTION_MODE_UPDATED: "projection:mode:updated",
   SCENE_LOAD: "scene:load",
 
   SURFACE_CREATE: "surface:create",

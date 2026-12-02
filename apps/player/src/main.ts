@@ -26,7 +26,8 @@ import type {
   SurfaceUpdatedPayload,
   SurfaceMediaUpdatePayload,
   SceneLoadPayload,
-  MediaAsset
+  MediaAsset,
+  ProjectionModeUpdatedPayload
 } from "@projection/shared";
 
 
@@ -176,10 +177,11 @@ async function applySurfaceMedia(
         return;
       }
 
-      const texture = new THREE.Texture(bitmap);
+     const texture = new THREE.Texture(bitmap);
 
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.needsUpdate = true;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.flipY = false;
+    texture.needsUpdate = true;
 
       const applied = surfaceScene.setSurfaceTexture(
         surfaceId,
@@ -328,7 +330,20 @@ function handleSurfaceMediaUpdated(
   );
 }
 
+function handleProjectionModeUpdated(
+  payload: ProjectionModeUpdatedPayload
+): void {
+  if (!surfaceScene) {
+    return;
+  }
 
+  surfaceScene.setMode(payload.mode);
+
+  console.log(
+    "[Player] Projection mode updated:",
+    payload.mode
+  );
+}
 
 
 
@@ -353,6 +368,7 @@ function handleSceneLoaded(
     return;
   }
 
+  surfaceScene.setMode(payload.mode);
   surfaceScene.loadSurfaces(payload.surfaces);
 
   console.log(
@@ -559,8 +575,9 @@ connectPlayer(
     },
   
   handleSurfaceUpdated,
-  handleSceneLoaded,
-  handleSurfaceMediaUpdated
+handleSceneLoaded,
+handleSurfaceMediaUpdated,
+handleProjectionModeUpdated
 );
 
 

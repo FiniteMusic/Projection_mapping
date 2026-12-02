@@ -3,7 +3,10 @@ import { io, type Socket } from "socket.io-client";
 
 import {
   CLIENT_SOCKET_EVENTS,
+  SOCKET_CONFIG,
   type SurfaceUpdatePayload,
+  type ProjectionModeUpdatePayload,
+  type ProjectionModeUpdatedPayload,
   type SocketAck,
   type SocketOperationAccepted
 } from "@projection/shared";
@@ -61,3 +64,27 @@ export function emitSurfaceUpdate(
     }
   );
 }
+
+export async function emitProjectionModeUpdate(
+  socket: Socket,
+  payload: ProjectionModeUpdatePayload
+): Promise<ProjectionModeUpdatedPayload> {
+  if (!socket.connected) {
+    throw new Error("Controller socket is not connected");
+  }
+
+  const response: SocketAck<ProjectionModeUpdatedPayload> =
+    await socket
+      .timeout(SOCKET_CONFIG.acknowledgmentTimeoutMs)
+      .emitWithAck(
+        CLIENT_SOCKET_EVENTS.PROJECTION_MODE_UPDATE,
+        payload
+      );
+
+  if (!response.ok) {
+    throw new Error(response.error.message);
+  }
+
+  return response.data;
+}
+

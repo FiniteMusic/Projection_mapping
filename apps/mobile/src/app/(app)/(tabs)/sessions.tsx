@@ -11,21 +11,30 @@ import {
   View
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   CheckCircle2,
   ChevronDown,
   Link2,
+  Grid3X3,
   MonitorPlay,
   RefreshCw,
   Unplug,
-  Wifi
+  Wifi,
+  ChevronRight,
+  Scan,
+  Image,
+  Upload,
+  Layers
 } from "lucide-react-native";
 
 import type {
-  Project
+  Project,
+  Surface
 } from "@projection/shared";
+
+import { getSurfaces } from "@/services/surface.service";
 
 import { colors } from "@/constants/theme";
 import { getProjects } from "@/services/project.service";
@@ -39,6 +48,23 @@ import {
 } from "@/contexts/projection-session.context";
 
 export default function SessionsScreen() {
+
+  const router = useRouter();
+
+  const [surfaces, setSurfaces] =
+    useState<Surface[]>([]);
+
+  const [selectedSurfaceId, setSelectedSurfaceId] =
+    useState("");
+
+  const [showSurfaces, setShowSurfaces] =
+    useState(false);
+
+  const [loadingSurfaces, setLoadingSurfaces] =
+    useState(false);
+
+  const [surfacesError, setSurfacesError] =
+    useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState("");
   const [showProjects, setShowProjects] = useState(false);
@@ -50,8 +76,25 @@ const {
   connected,
   restoring,
   restoreError,
-  restoreSession
+  restoreSession,
+  projectionMode,
+  changingProjectionMode,
+  projectionModeError,
+  changeProjectionMode
 } = useProjectionSession();
+
+const activeProjectId =
+  session && session.status !== "ended"
+    ? session.projectId
+    : null;
+
+const projectSurfaces = surfaces.filter(
+  (surface) => surface.projectId === activeProjectId
+);
+
+const selectedSurface = projectSurfaces.find(
+  (surface) => surface.id === selectedSurfaceId
+);
 
   const [loading, setLoading] = useState(true);
   const [pairing, setPairing] = useState(false);
@@ -67,7 +110,16 @@ const {
     (project) => project.status !== "archived"
   );
 
-  const busy = pairing || refreshing || ending;
+  const busy =
+  pairing ||
+  refreshing ||
+  ending ||
+  changingProjectionMode;
+
+  const modeControlsDisabled =
+    busy ||
+    !connected ||
+    projectionMode === null;
 
   const loadProjects = useCallback(async () => {
     try {
@@ -89,6 +141,74 @@ const {
       void loadProjects();
     }, [loadProjects])
   );
+
+
+    useFocusEffect(
+      useCallback(() => {
+        let cancelled = false;
+
+        setShowSurfaces(false);
+        setSurfacesError(null);
+
+        if (!activeProjectId) {
+          setSurfaces([]);
+          setSelectedSurfaceId("");
+          setLoadingSurfaces(false);
+          return;
+        }
+
+        async function loadSessionSurfaces() {
+          setLoadingSurfaces(true);
+
+          try {
+            const response = await getSurfaces(
+              activeProjectId!
+            );
+
+            if (cancelled) return;
+
+            const items = response.surfaces;
+
+            setSurfaces(items);
+
+            setSelectedSurfaceId((previousId) => {
+              const exists = items.some(
+                (surface) => surface.id === previousId
+              );
+
+              return exists
+                ? previousId
+                : items[0]?.id ?? "";
+            });
+          } catch (error) {
+            if (cancelled) return;
+
+            setSurfaces([]);
+            setSelectedSurfaceId("");
+
+            setSurfacesError(
+              "No fue posible cargar las superficies."
+            );
+
+            console.warn(
+              "[SESSIONS] Surfaces loading failed:",
+              error
+            );
+          } finally {
+            if (!cancelled) {
+              setLoadingSurfaces(false);
+            }
+          }
+        }
+
+        void loadSessionSurfaces();
+
+        return () => {
+          cancelled = true;
+        };
+      }, [activeProjectId])
+    );
+
 
   async function handlePair() {
     if (busy) return;
@@ -191,6 +311,43 @@ const {
       ]
     );
   }
+
+
+    function openSurfaceEditor() {
+      if (!selectedSurface) return;
+
+      router.push({
+        pathname: "/(app)/project/surfaces/editor/[surfaceId]",
+        params: {
+          surfaceId: selectedSurface.id
+        }
+      });
+    }
+
+    function openSurfaceMedia() {
+      if (!selectedSurface) return;
+
+      router.push({
+        pathname: "/(app)/project/surfaces/detail/[surfaceId]",
+        params: {
+          surfaceId: selectedSurface.id,
+          action: "select-media"
+        }
+      });
+    }
+
+    function openProjectUpload() {
+      if (!activeProjectId) return;
+
+      router.push({
+        pathname: "/(app)/project/media/[projectId]",
+        params: {
+          projectId: activeProjectId,
+          action: "upload"
+        }
+      });
+    }
+
 
   const sessionActive =
     session !== null && session.status !== "ended";
@@ -351,6 +508,372 @@ const {
                   </Text>
                 </View>
               </View>
+
+
+              <View style={styles.modeSection}>
+                <Text style={styles.sectionTitle}>
+                  Modo de visualización
+                </Text>
+
+                <Text style={styles.description}>
+                  Selecciona el contenido que se mostrará
+                  en el reproductor.
+                </Text>
+
+                <View style={styles.modeOptions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      selected: projectionMode === "calibration",
+                      disabled:
+                        modeControlsDisabled ||
+                        projectionMode === "calibration"
+                    }}
+                    style={[
+                      styles.modeOption,
+                      projectionMode === "calibration" &&
+                        styles.modeOptionActive,
+                      modeControlsDisabled && styles.disabled
+                    ]}
+                    disabled={
+                      modeControlsDisabled ||
+                      projectionMode === "calibration"
+                    }
+                    onPress={() =>
+                      void changeProjectionMode("calibration")
+                    }
+                  >
+                    <View style={styles.modeOptionHeader}>
+                      <Grid3X3
+                        size={25}
+                        color={
+                          projectionMode === "calibration"
+                            ? colors.primary
+                            : colors.textDarkSecondary
+                        }
+                      />
+
+                      {projectionMode === "calibration" && (
+                        <CheckCircle2
+                          size={19}
+                          color={colors.primary}
+                        />
+                      )}
+                    </View>
+
+                    <Text style={styles.modeOptionTitle}>
+                      Calibración
+                    </Text>
+
+                    <Text style={styles.modeOptionDescription}>
+                      Ajustar geometría
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      selected: projectionMode === "projection",
+                      disabled:
+                        modeControlsDisabled ||
+                        projectionMode === "projection"
+                    }}
+                    style={[
+                      styles.modeOption,
+                      projectionMode === "projection" &&
+                        styles.modeOptionActive,
+                      modeControlsDisabled && styles.disabled
+                    ]}
+                    disabled={
+                      modeControlsDisabled ||
+                      projectionMode === "projection"
+                    }
+                    onPress={() =>
+                      void changeProjectionMode("projection")
+                    }
+                  >
+                    <View style={styles.modeOptionHeader}>
+                      <MonitorPlay
+                        size={25}
+                        color={
+                          projectionMode === "projection"
+                            ? colors.primary
+                            : colors.textDarkSecondary
+                        }
+                      />
+
+                      {projectionMode === "projection" && (
+                        <CheckCircle2
+                          size={19}
+                          color={colors.primary}
+                        />
+                      )}
+                    </View>
+
+                    <Text style={styles.modeOptionTitle}>
+                      Proyección
+                    </Text>
+
+                    <Text style={styles.modeOptionDescription}>
+                      Mostrar multimedia
+                    </Text>
+                  </Pressable>
+                </View>
+
+                <View style={styles.modeStatus}>
+                  {changingProjectionMode ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.primary}
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.modeStatusDot,
+                        {
+                          backgroundColor:
+                            connected && projectionMode !== null
+                              ? colors.success
+                              : colors.warning
+                        }
+                      ]}
+                    />
+                  )}
+
+                  <Text style={styles.modeStatusText}>
+                    {!connected
+                      ? "Controlador desconectado"
+                      : changingProjectionMode
+                        ? "Cambiando modo..."
+                        : projectionMode === null
+                          ? "Sincronizando modo..."
+                          : projectionMode === "calibration"
+                            ? "Modo calibración activo"
+                            : "Modo proyección activo"}
+                  </Text>
+                </View>
+
+                {projectionModeError && (
+                  <View style={styles.errorCard}>
+                    <Text style={styles.errorText}>
+                      {projectionModeError}
+                    </Text>
+                  </View>
+                )}
+              </View>
+              
+              <View style={styles.modeSection}>
+                <View style={styles.sectionHeader}>
+                  <Layers
+                    size={22}
+                    color={colors.primary}
+                  />
+
+                  <Text style={styles.sectionTitle}>
+                    Control de superficies
+                  </Text>
+                </View>
+
+                <Text style={styles.description}>
+                  Selecciona la superficie que deseas modificar.
+                </Text>
+
+                {loadingSurfaces ? (
+                  <ActivityIndicator
+                    color={colors.primary}
+                  />
+                ) : surfacesError ? (
+                  <Text style={styles.errorText}>
+                    {surfacesError}
+                  </Text>
+                ) : projectSurfaces.length === 0 ? (
+                  <Text style={styles.description}>
+                    Este proyecto todavía no tiene superficies.
+                  </Text>
+                ) : (
+                  <>
+                    <Pressable
+                      style={styles.selectButton}
+                      disabled={busy}
+                      onPress={() =>
+                        setShowSurfaces((previous) => !previous)
+                      }
+                    >
+                      <Text style={styles.selectText}>
+                        {selectedSurface?.name ??
+                          "Seleccionar superficie"}
+                      </Text>
+
+                      <ChevronDown
+                        size={20}
+                        color={colors.textDarkSecondary}
+                      />
+                    </Pressable>
+
+                    {showSurfaces && (
+                      <View style={styles.projectOptions}>
+                        {projectSurfaces.map((surface) => (
+                          <Pressable
+                            key={surface.id}
+                            style={styles.projectOption}
+                            onPress={() => {
+                              setSelectedSurfaceId(surface.id);
+                              setShowSurfaces(false);
+                            }}
+                          >
+                            <Text style={styles.projectOptionText}>
+                              {surface.name}
+                            </Text>
+
+                            {surface.id === selectedSurfaceId && (
+                              <CheckCircle2
+                                size={18}
+                                color={colors.primary}
+                              />
+                            )}
+                          </Pressable>
+                        ))}
+                      </View>
+                    )}
+
+                    {selectedSurface && (
+                      <>
+                        <View style={styles.surfaceSummary}>
+                          <View style={styles.statusRow}>
+                            <Text style={styles.statusLabel}>
+                              Superficie seleccionada
+                            </Text>
+
+                            <Text style={styles.statusValue}>
+                              {selectedSurface.name}
+                            </Text>
+                          </View>
+
+                          <View style={styles.statusRow}>
+                            <Text style={styles.statusLabel}>
+                              Contenido multimedia
+                            </Text>
+
+                            <Text style={styles.statusValue}>
+                              {selectedSurface.mediaId
+                                ? "Recurso asignado"
+                                : "Sin recurso asignado"}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <Pressable
+                          style={[
+                            styles.quickAction,
+                            styles.quickActionPrimary,
+                            busy && styles.disabled
+                          ]}
+                          disabled={busy}
+                          onPress={openSurfaceEditor}
+                        >
+                          <View style={styles.quickActionIcon}>
+                            <Scan
+                              size={23}
+                              color={colors.primary}
+                            />
+                          </View>
+
+                          <View style={styles.quickActionText}>
+                            <Text style={styles.quickActionTitle}>
+                              Editar geometría
+                            </Text>
+
+                            <Text style={styles.quickActionDescription}>
+                              Posición y coordenadas
+                            </Text>
+                          </View>
+
+                          <ChevronRight
+                            size={20}
+                            color={colors.primary}
+                          />
+                        </Pressable>
+
+                        <Pressable
+                          style={[
+                            styles.quickAction,
+                            busy && styles.disabled
+                          ]}
+                          disabled={busy}
+                          onPress={openSurfaceMedia}
+                        >
+                          <View style={styles.quickActionIcon}>
+                            <Image
+                              size={23}
+                              color={colors.primary}
+                            />
+                          </View>
+
+                          <View style={styles.quickActionText}>
+                            <Text style={styles.quickActionTitle}>
+                              {selectedSurface.mediaId
+                                ? "Cambiar recurso"
+                                : "Asignar recurso"}
+                            </Text>
+
+                            <Text style={styles.quickActionDescription}>
+                              Seleccionar imagen o video
+                            </Text>
+                          </View>
+
+                          <ChevronRight
+                            size={20}
+                            color={colors.primary}
+                          />
+                        </Pressable>
+                      </>
+                    )}
+                  </>
+                )}
+              </View>
+
+              <View style={styles.modeSection}>
+                <Text style={styles.sectionTitle}>
+                  Recursos multimedia
+                </Text>
+
+                <Text style={styles.description}>
+                  Agrega contenido al proyecto vinculado.
+                </Text>
+
+                <Pressable
+                  style={[
+                    styles.quickAction,
+                    styles.quickActionPrimary,
+                    busy && styles.disabled
+                  ]}
+                  disabled={busy || !activeProjectId}
+                  onPress={openProjectUpload}
+                >
+                  <View style={styles.quickActionIcon}>
+                    <Upload
+                      size={23}
+                      color={colors.primary}
+                    />
+                  </View>
+
+                  <View style={styles.quickActionText}>
+                    <Text style={styles.quickActionTitle}>
+                      Subir recurso
+                    </Text>
+
+                    <Text style={styles.quickActionDescription}>
+                      Agregar imagen o video
+                    </Text>
+                  </View>
+
+                  <ChevronRight
+                    size={20}
+                    color={colors.primary}
+                  />
+                </Pressable>
+              </View>
+
 
               <Pressable
                 style={styles.secondaryButton}
@@ -818,5 +1341,109 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 20,
     color: "#A42C42"
-  }
+  },
+
+modeSection: {
+  borderTopWidth: 1,
+  borderTopColor: colors.borderLightBlue,
+  paddingTop: 20,
+  gap: 12
+},
+modeOptions: {
+  flexDirection: "row",
+  gap: 10
+},
+modeOption: {
+  flex: 1,
+  minHeight: 118,
+  borderRadius: 16,
+  borderWidth: 1.5,
+  borderColor: colors.borderLightBlue,
+  backgroundColor: colors.surfaceLight,
+  padding: 14,
+  gap: 8
+},
+modeOptionActive: {
+  borderColor: colors.primary,
+  backgroundColor: colors.surfaceLightBlue
+},
+modeOptionHeader: {
+  flexDirection: "row",
+  alignItems: "center",
+  justifyContent: "space-between",
+  marginBottom: 4
+},
+modeOptionTitle: {
+  fontSize: 14,
+  fontWeight: "800",
+  color: colors.textDark
+},
+modeOptionDescription: {
+  fontSize: 12,
+  lineHeight: 17,
+  color: colors.textDarkSecondary
+},
+modeStatus: {
+  flexDirection: "row",
+  alignItems: "center",
+  backgroundColor: colors.backgroundLight,
+  borderRadius: 12,
+  paddingHorizontal: 12,
+  paddingVertical: 12,
+  gap: 9
+},
+modeStatusDot: {
+  width: 9,
+  height: 9,
+  borderRadius: 5
+},
+modeStatusText: {
+  flex: 1,
+  fontSize: 12,
+  fontWeight: "600",
+  color: colors.textDarkSecondary
+},
+
+surfaceSummary: {
+  backgroundColor: colors.backgroundLight,
+  borderRadius: 14,
+  padding: 15,
+  gap: 14
+},
+quickAction: {
+  flexDirection: "row",
+  alignItems: "center",
+  minHeight: 78,
+  borderRadius: 16,
+  borderWidth: 1,
+  borderColor: colors.borderLightBlue,
+  backgroundColor: colors.surfaceLight,
+  padding: 12,
+  gap: 12
+},
+quickActionPrimary: {
+  backgroundColor: colors.surfaceLightBlue
+},
+quickActionIcon: {
+  width: 44,
+  height: 44,
+  borderRadius: 13,
+  backgroundColor: colors.surfaceLight,
+  alignItems: "center",
+  justifyContent: "center"
+},
+quickActionText: {
+  flex: 1,
+  gap: 5
+},
+quickActionTitle: {
+  fontSize: 14,
+  fontWeight: "800",
+  color: colors.textDark
+},
+quickActionDescription: {
+  fontSize: 12,
+  lineHeight: 17,
+  color: colors.textDarkSecondary
+}
 });

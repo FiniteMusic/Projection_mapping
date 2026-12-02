@@ -25,6 +25,9 @@ import {
 
 import type { Server } from "socket.io";
 import { getSessionRoom } from "@projection/shared";
+import {
+  clearProjectionMode
+} from "../services/projection-mode.service.js";
 
 export const sessionRouter = Router();
 
@@ -149,6 +152,7 @@ sessionRouter.get("/:sessionId", async (req, res) => {
   }
 });
 
+
 sessionRouter.post("/:sessionId/end", async (req, res) => {
   const params = sessionIdParamsSchema.safeParse(req.params);
   const body = endSessionRequestSchema.safeParse(req.body ?? {});
@@ -162,16 +166,18 @@ sessionRouter.post("/:sessionId/end", async (req, res) => {
 
   try {
     const session = await endProjectionSession(
-    params.data.sessionId,
-    req.user!.id
+      params.data.sessionId,
+      req.user!.id
     );
+
+    clearProjectionMode(session.id);
 
     const io = req.app.get("io") as Server;
 
     const room = getSessionRoom(session.id);
 
     io.to(room).emit("session:ended", {
-    sessionId: session.id
+      sessionId: session.id
     });
 
     io.in(room).disconnectSockets(true);

@@ -13,6 +13,7 @@
  */
 export declare const CLIENT_SOCKET_EVENTS: {
     readonly SESSION_JOIN: "session:join";
+    readonly PROJECTION_MODE_UPDATE: "projection:mode:update";
     readonly SURFACE_UPDATE: "surface:update";
     readonly MEDIA_PLAY: "media:play";
     readonly MEDIA_PAUSE: "media:pause";
@@ -25,6 +26,7 @@ export declare const CLIENT_SOCKET_EVENTS: {
  */
 export declare const SERVER_SOCKET_EVENTS: {
     readonly SESSION_STATE: "session:state";
+    readonly PROJECTION_MODE_UPDATED: "projection:mode:updated";
     readonly SCENE_LOAD: "scene:load";
     readonly SURFACE_CREATE: "surface:create";
     readonly SURFACE_UPDATE: "surface:update";
@@ -44,6 +46,7 @@ export declare const SERVER_SOCKET_EVENTS: {
 export declare const SOCKET_EVENTS: {
     readonly CLIENT: {
         readonly SESSION_JOIN: "session:join";
+        readonly PROJECTION_MODE_UPDATE: "projection:mode:update";
         readonly SURFACE_UPDATE: "surface:update";
         readonly MEDIA_PLAY: "media:play";
         readonly MEDIA_PAUSE: "media:pause";
@@ -52,6 +55,7 @@ export declare const SOCKET_EVENTS: {
     };
     readonly SERVER: {
         readonly SESSION_STATE: "session:state";
+        readonly PROJECTION_MODE_UPDATED: "projection:mode:updated";
         readonly SCENE_LOAD: "scene:load";
         readonly SURFACE_CREATE: "surface:create";
         readonly SURFACE_UPDATE: "surface:update";
