@@ -90,6 +90,9 @@ export type {
 
 
 export type {
+  ProjectionMode,
+  ProjectionModeUpdatePayload,
+  ProjectionModeUpdatedPayload,
   SocketClientRole,
   SessionJoinPayload,
   SessionJoinResponse,
@@ -112,7 +115,7 @@ export type {
   ServerToClientEvents,
   InterServerEvents,
   SocketData,
-   SurfaceCalibrationChanges
+  SurfaceCalibrationChanges
 } from "./types/socket.types.js";
 
 
@@ -240,3 +243,4 @@ export {
   pixelsToNormalized,
   clampNormalized
 } from "./constants/projection.constants.js";
+

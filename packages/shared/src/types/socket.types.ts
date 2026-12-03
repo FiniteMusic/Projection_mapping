@@ -57,17 +57,34 @@ export interface SessionStatePayload {
   playerConnectionStatus: PlayerConnectionStatus;
 }
 
+
+export type ProjectionMode =
+  | "calibration"
+  | "projection";
+
+export interface ProjectionModeUpdatePayload {
+  sessionId: UUID;
+  mode: ProjectionMode;
+}
+
+export interface ProjectionModeUpdatedPayload {
+  sessionId: UUID;
+  mode: ProjectionMode;
+}
 /**
  * Escena completa que recibe el reproductor.
  *
  * Se utiliza al iniciar o recuperar
  * una conexión.
  */
+
+
 export interface SceneLoadPayload {
   sessionId: UUID;
   project: Project;
   surfaces: Surface[];
   media: MediaAsset[];
+  mode: ProjectionMode;
 }
 
 /**
@@ -261,6 +278,12 @@ export interface ClientToServerEvents {
   "media:state": (
     payload: MediaPlaybackStatePayload
   ) => void;
+  "projection:mode:update": (
+  payload: ProjectionModeUpdatePayload,
+  callback: (
+    response: SocketAck<ProjectionModeUpdatedPayload>
+  ) => void
+) => void;       
 }
 
 /**
@@ -309,6 +332,9 @@ export interface ServerToClientEvents {
   "media:state": (
     payload: MediaPlaybackStatePayload
   ) => void;
+  "projection:mode:updated": (
+  payload: ProjectionModeUpdatedPayload
+) => void;
 }
 
 /**

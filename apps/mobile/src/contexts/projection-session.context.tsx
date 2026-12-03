@@ -13,13 +13,17 @@ import type { Socket } from "socket.io-client";
 
 import {
   isValidQuad,
+  SERVER_SOCKET_EVENTS,
   type ProjectionSession,
+  type ProjectionMode,
+  type ProjectionModeUpdatedPayload,
   type Quad
 } from "@projection/shared";
 
 import {
   createControllerSocket,
-  emitSurfaceUpdate
+  emitSurfaceUpdate,
+  emitProjectionModeUpdate
 } from "@/services/socket.service";
 
 import { getSession } from "@/services/session.service";
@@ -30,19 +34,34 @@ import {
   clearProjectionSession
 } from "@/services/session-storage.service";
 
+
 interface ProjectionSessionContextValue {
   session: ProjectionSession | null;
   connected: boolean;
   restoring: boolean;
   restoreError: string | null;
+
+  projectionMode: ProjectionMode | null;
+  changingProjectionMode: boolean;
+  projectionModeError: string | null;
+
   restoreSession: () => Promise<void>;
-  setSession: (session: ProjectionSession | null) => void;
+
+  setSession: (
+    session: ProjectionSession | null
+  ) => void;
+
+  changeProjectionMode: (
+    mode: ProjectionMode
+  ) => Promise<void>;
+
   updateSurfaceCorners: (
     projectId: string,
     surfaceId: string,
     corners: Quad
   ) => void;
 }
+
 
 const ProjectionSessionContext =
   createContext<ProjectionSessionContextValue | null>(null);
@@ -61,6 +80,18 @@ export function ProjectionSessionProvider({
   const [restoring, setRestoring] = useState(true);
   const [restoreError, setRestoreError] =
     useState<string | null>(null);
+
+  const [projectionMode, setProjectionMode] =
+  useState<ProjectionMode | null>(null);
+
+  const [changingProjectionMode, setChangingProjectionMode] =
+    useState(false);
+
+  const [projectionModeError, setProjectionModeError] =
+    useState<string | null>(null);
+
+  const changingModeRef = useRef(false);
+  const modeRequestIdRef = useRef(0);
 
   const socketRef = useRef<Socket | null>(null);
   const restoringRef = useRef(false);
@@ -170,12 +201,19 @@ export function ProjectionSessionProvider({
     session?.status !== "ended" ? session?.id : undefined;
 
   useEffect(() => {
-    let cancelled = false;
-    let socket: Socket | null = null;
+      let cancelled = false;
+      let socket: Socket | null = null;
 
-    setConnected(false);
+      setConnected(false);
 
-    if (!sessionId) return;
+      modeRequestIdRef.current += 1;
+      changingModeRef.current = false;
+
+      setProjectionMode(null);
+      setChangingProjectionMode(false);
+      setProjectionModeError(null);
+
+      if (!sessionId) return;
 
     async function connect() {
       try {
@@ -198,15 +236,21 @@ export function ProjectionSessionProvider({
             sessionId
           );
         });
+          controllerSocket.on("disconnect", (reason) => {
+            setConnected(false);
 
-        controllerSocket.on("disconnect", (reason) => {
-          setConnected(false);
+            modeRequestIdRef.current += 1;
+            changingModeRef.current = false;
 
-          console.log(
-            "[SOCKET] Controller disconnected:",
-            reason
-          );
-        });
+            setProjectionMode(null);
+            setChangingProjectionMode(false);
+            setProjectionModeError(null);
+
+            console.log(
+              "[SOCKET] Controller disconnected:",
+              reason
+            );
+          });
 
         controllerSocket.on("connect_error", (error) => {
           setConnected(false);
@@ -225,6 +269,33 @@ export function ProjectionSessionProvider({
             setSession(null);
           }
         );
+
+      controllerSocket.on(
+        SERVER_SOCKET_EVENTS.PROJECTION_MODE_UPDATED,
+        (payload: ProjectionModeUpdatedPayload) => {
+          if (
+            cancelled ||
+            payload.sessionId !== sessionId
+          ) {
+            return;
+          }
+
+          if (
+            payload.mode !== "calibration" &&
+            payload.mode !== "projection"
+          ) {
+            return;
+          }
+
+          setProjectionMode(payload.mode);
+          setProjectionModeError(null);
+
+          console.log(
+            "[SOCKET] Projection mode updated:",
+            payload.mode
+          );
+        }
+      );
 
         controllerSocket.connect();
       } catch (error) {
@@ -252,6 +323,62 @@ export function ProjectionSessionProvider({
       }
     };
   }, [sessionId, setSession]);
+
+
+  const changeProjectionMode = useCallback(
+    async (mode: ProjectionMode): Promise<void> => {
+      const socket = socketRef.current;
+
+      if (
+        !socket?.connected ||
+        !sessionId ||
+        projectionMode === null ||
+        changingModeRef.current ||
+        projectionMode === mode
+      ) {
+        return;
+      }
+
+      const requestId = ++modeRequestIdRef.current;
+
+      changingModeRef.current = true;
+
+      setChangingProjectionMode(true);
+      setProjectionModeError(null);
+
+      try {
+        await emitProjectionModeUpdate(socket, {
+          sessionId,
+          mode
+        });
+      } catch (error) {
+        if (
+          modeRequestIdRef.current !== requestId ||
+          socketRef.current !== socket
+        ) {
+          return;
+        }
+
+        setProjectionModeError(
+          "No fue posible confirmar el cambio de modo."
+        );
+
+        console.warn(
+          "[SESSION] Projection mode update failed:",
+          error
+        );
+      } finally {
+        if (
+          modeRequestIdRef.current === requestId &&
+          socketRef.current === socket
+        ) {
+          changingModeRef.current = false;
+          setChangingProjectionMode(false);
+        }
+      }
+    },
+    [sessionId, projectionMode]
+  );
 
   const updateSurfaceCorners = useCallback(
     (
@@ -282,6 +409,7 @@ export function ProjectionSessionProvider({
     [session]
   );
 
+  
   return (
     <ProjectionSessionContext.Provider
       value={{
@@ -289,14 +417,19 @@ export function ProjectionSessionProvider({
         connected,
         restoring,
         restoreError,
+        projectionMode,
+        changingProjectionMode,
+        projectionModeError,
         restoreSession,
         setSession,
+        changeProjectionMode,
         updateSurfaceCorners
       }}
     >
       {children}
     </ProjectionSessionContext.Provider>
   );
+
 }
 
 export function useProjectionSession() {

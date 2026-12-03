@@ -21,9 +21,16 @@ import {
   SERVER_SOCKET_EVENTS,
   CLIENT_SOCKET_EVENTS,
   type SurfaceUpdatePayload,
+  type ProjectionModeUpdatePayload,
+  type ProjectionModeUpdatedPayload,
   type SocketAck,
   type SocketOperationAccepted
 } from "@projection/shared";
+
+import {
+  getProjectionMode,
+  setProjectionMode
+} from "./services/projection-mode.service.js";
 import { synchronizePlayerPresence } from "./services/player-presence.service.js";
 import { resetPlayerConnections } from "./repositories/session.repository.js";
 import { getSessionById } from "./repositories/session.repository.js";
@@ -86,6 +93,106 @@ io.on("connection", async (socket) => {
 
   try {
     await socket.join(room);
+
+socket.on(
+  CLIENT_SOCKET_EVENTS.PROJECTION_MODE_UPDATE,
+  async (
+    payload: ProjectionModeUpdatePayload,
+    callback: (
+      response: SocketAck<ProjectionModeUpdatedPayload>
+    ) => void
+  ) => {
+    if (typeof callback !== "function") {
+      return;
+    }
+
+    const reject = (
+      code: string,
+      message: string
+    ): void => {
+      callback({
+        ok: false,
+        error: { code, message }
+      });
+    };
+
+    if (socket.data.role !== "controller") {
+      reject(
+        "FORBIDDEN",
+        "Only controllers can change projection mode"
+      );
+      return;
+    }
+
+    if (
+      !payload ||
+      typeof payload !== "object" ||
+      payload.sessionId !== sessionId ||
+      (
+        payload.mode !== "calibration" &&
+        payload.mode !== "projection"
+      )
+    ) {
+      reject(
+        "INVALID_PAYLOAD",
+        "Invalid projection mode payload"
+      );
+      return;
+    }
+
+    try {
+      const session = await getSessionById(sessionId);
+
+      if (!session || session.status === "ended") {
+        reject(
+          "SESSION_NOT_FOUND",
+          "Session is not active"
+        );
+        return;
+      }
+
+      setProjectionMode(sessionId, payload.mode);
+
+      const response: ProjectionModeUpdatedPayload = {
+        sessionId,
+        mode: payload.mode
+      };
+
+      io.to(room).emit(
+        SERVER_SOCKET_EVENTS.PROJECTION_MODE_UPDATED,
+        response
+      );
+
+      callback({
+        ok: true,
+        data: response
+      });
+
+      console.log(
+        `[Socket.IO] Projection mode changed: ${sessionId} -> ${payload.mode}`
+      );
+    } catch (error) {
+      console.error(
+        "[Socket.IO] Projection mode update failed:",
+        error
+      );
+
+      reject(
+        "INTERNAL_ERROR",
+        "Unable to change projection mode"
+      );
+    }
+  }
+);
+
+socket.emit(
+  SERVER_SOCKET_EVENTS.PROJECTION_MODE_UPDATED,
+  {
+    sessionId,
+    mode: getProjectionMode(sessionId)
+  }
+);
+
 
     socket.on("session:test-message", (payload: unknown) => {
       if (socket.data.role !== "controller") {
@@ -234,7 +341,8 @@ if (role === "player") {
       sessionId,
       project,
       surfaces,
-      media
+      media,
+      mode: getProjectionMode(sessionId)
     });
 
     console.log(

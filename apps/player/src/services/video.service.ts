@@ -29,7 +29,7 @@ export async function createVideoResource(
   const texture = new THREE.VideoTexture(video);
 
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.flipY = false;
+  texture.flipY = true;
 
   let disposed = false;
 

@@ -7,8 +7,9 @@ import {
   SERVER_SOCKET_EVENTS,
   type SurfaceUpdatedPayload,
   type SurfaceMediaUpdatePayload,
-  type SceneLoadPayload
-} from "@projection/shared";
+  type SceneLoadPayload,
+  type ProjectionModeUpdatedPayload
+} from "@projection/shared";  
 
 
 let playerSocket: Socket | null = null;
@@ -21,15 +22,21 @@ export function connectPlayer(
   onError: (message: string) => void,
   onAuthenticationRejected: () => void,
   onSessionEnded: () => void,
- 
+
   onSurfaceUpdated: (
     payload: SurfaceUpdatedPayload
   ) => void,
+
   onSceneLoaded: (
     payload: SceneLoadPayload
   ) => void,
+
   onSurfaceMediaUpdated: (
     payload: SurfaceMediaUpdatePayload
+  ) => void,
+
+  onProjectionModeUpdated: (
+    payload: ProjectionModeUpdatedPayload
   ) => void
 ): void {
 
@@ -131,7 +138,16 @@ socket.on(
 );
 
 
+socket.on(
+  SERVER_SOCKET_EVENTS.PROJECTION_MODE_UPDATED,
+  (payload: ProjectionModeUpdatedPayload) => {
+    if (payload.sessionId !== credentials.sessionId) {
+      return;
+    }
 
+    onProjectionModeUpdated(payload);
+  }
+);
 
   socket.connect();
 }

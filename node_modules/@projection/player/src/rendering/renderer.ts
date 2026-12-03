@@ -13,6 +13,7 @@ export class ProjectionRenderer {
   private fpsFrameCount = 0;
   private fpsElapsedTime = 0;
   private fpsElement: HTMLElement | null = null;
+  private readonly resizeObserver: ResizeObserver;
 
   constructor(container: HTMLElement) {
     this.scene = new THREE.Scene();
@@ -45,7 +46,13 @@ export class ProjectionRenderer {
 
     container.appendChild(this.fpsElement);
 
+    this.resizeObserver = new ResizeObserver(() => {
     this.resize(container);
+  });
+
+  this.resizeObserver.observe(container);
+
+  this.resize(container);
   }
 
   public getScene(): THREE.Scene {
@@ -57,20 +64,34 @@ public getCamera():
   | THREE.OrthographicCamera {
   return this.camera;
 }
-  public resize(container: HTMLElement): void {
-    const width = container.clientWidth;
-    const height = container.clientHeight;
+ 
+public resize(container: HTMLElement): void {
+  const width = container.clientWidth;
+  const height = container.clientHeight;
 
-    if (width === 0 || height === 0) return;
+  if (width === 0 || height === 0) {
+    return;
+  }
 
-    if (this.camera instanceof THREE.PerspectiveCamera) {
-  this.camera.aspect = width / height;
+  this.renderer.setPixelRatio(
+    Math.min(window.devicePixelRatio, 2)
+  );
+
+  if (
+    this.camera instanceof THREE.PerspectiveCamera
+  ) {
+    this.camera.aspect = width / height;
+  }
+
+  this.camera.updateProjectionMatrix();
+
+  this.renderer.setSize(
+    width,
+    height,
+    false
+  );
 }
 
-this.camera.updateProjectionMatrix();
-
-    this.renderer.setSize(width, height);
-  }
 
   public start(
     update?: (deltaTime: number) => void
@@ -123,12 +144,16 @@ this.camera.updateProjectionMatrix();
   }
 
   public dispose(): void {
-    this.stop();
-    this.renderer.dispose();
-    this.renderer.domElement.remove();
-    this.fpsElement?.remove();
-    this.fpsElement = null;
-  }
+  this.stop();
+
+  this.resizeObserver.disconnect();
+
+  this.renderer.dispose();
+  this.renderer.domElement.remove();
+
+  this.fpsElement?.remove();
+  this.fpsElement = null;
+}
 
 
   public useOrthographicCamera(): void {

@@ -92,25 +92,36 @@ button {
   display: none !important;
 }
 
+
 .projection {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
+  padding: 0;
+  margin: 0;
   overflow: hidden;
   background: #000;
 }
 
 .projection__canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
 }
 
 .projection__canvas canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
+  margin: 0;
+  padding: 0;
 }
+
 
 .projection__fps {
   position: absolute;
