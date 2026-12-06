@@ -11,6 +11,14 @@
     "build:shared": "npm run build -w @projection/shared",
     "typecheck:shared": "npm run typecheck -w @projection/shared",
     "test:shared": "npm run test -w @projection/shared",
-    "test:shared:watch": "npm run test:watch -w @projection/shared"
+    "test:shared:watch": "npm run test:watch -w @projection/shared",
+    "typecheck:server": "npm run typecheck -w @projection/server",
+    "typecheck:mobile": "npm exec -w mobile -- tsc --noEmit",
+    "typecheck:player": "npm run typecheck -w @projection/player",
+    "typecheck": "npm run build:shared && npm run typecheck:shared && npm run typecheck:server && npm run typecheck:mobile && npm run typecheck:player",
+    "verify": "npm run typecheck && npm run test:shared",
+    "dev:server": "npm run build:shared && npm run dev -w @projection/server",
+    "dev:player": "npm run build:shared && npm run dev -w @projection/player",
+    "dev:mobile": "npm run build:shared && npm run start -w mobile"
   }
 }

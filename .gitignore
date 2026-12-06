@@ -1,12 +1,38 @@
 
+# Dependencias
+node_modules/
+
+# Archivos compilados
+dist/
+build/
+*.tsbuildinfo
+
+# Expo y herramientas de desarrollo
+.expo/
+.expo-shared/
+.vite/
+.vitest-cache/
+coverage/
+
+# Variables de entorno
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Archivos multimedia
+packages/server/storage/
+!packages/server/storage/
+packages/server/storage/*
+!packages/server/storage/media/
 packages/server/storage/media/*
 !packages/server/storage/media/.gitkeep
 
-node_modules/
-.expo/
-dist/
-.env.local
-.env.*.local
+# Archivos temporales y respaldos
+*.bak
+*.tmp
+*.log
 
-# Multimedia storage
-packages/server/storage/
+# Sistema operativo
+.DS_Store
+Thumbs.db
