@@ -1,20 +1,12 @@
 /**
  * Eventos emitidos por los clientes
  * y recibidos por el servidor.
- *
- * Android puede emitir instrucciones
- * de calibración y reproducción.
- *
- * El reproductor utiliza session:join
- * para incorporarse a su sesión.
- *
- * Los permisos efectivos se validan
- * en el backend.
  */
 export declare const CLIENT_SOCKET_EVENTS: {
     readonly SESSION_JOIN: "session:join";
     readonly PROJECTION_MODE_UPDATE: "projection:mode:update";
     readonly SURFACE_UPDATE: "surface:update";
+    readonly OBJECT_3D_TRANSFORM: "object3d:transform";
     readonly MEDIA_PLAY: "media:play";
     readonly MEDIA_PAUSE: "media:pause";
     readonly MEDIA_SEEK: "media:seek";
@@ -32,6 +24,9 @@ export declare const SERVER_SOCKET_EVENTS: {
     readonly SURFACE_UPDATE: "surface:update";
     readonly SURFACE_MEDIA_UPDATE: "surface:media-update";
     readonly SURFACE_DELETE: "surface:delete";
+    readonly OBJECT_3D_UPSERT: "object3d:upsert";
+    readonly OBJECT_3D_DELETE: "object3d:delete";
+    readonly OBJECT_3D_TRANSFORM: "object3d:transform";
     readonly MEDIA_PLAY: "media:play";
     readonly MEDIA_PAUSE: "media:pause";
     readonly MEDIA_SEEK: "media:seek";
@@ -39,15 +34,13 @@ export declare const SERVER_SOCKET_EVENTS: {
 };
 /**
  * Agrupación de eventos Socket.IO.
- *
- * Permite acceder a los eventos
- * según la dirección del mensaje.
  */
 export declare const SOCKET_EVENTS: {
     readonly CLIENT: {
         readonly SESSION_JOIN: "session:join";
         readonly PROJECTION_MODE_UPDATE: "projection:mode:update";
         readonly SURFACE_UPDATE: "surface:update";
+        readonly OBJECT_3D_TRANSFORM: "object3d:transform";
         readonly MEDIA_PLAY: "media:play";
         readonly MEDIA_PAUSE: "media:pause";
         readonly MEDIA_SEEK: "media:seek";
@@ -61,6 +54,9 @@ export declare const SOCKET_EVENTS: {
         readonly SURFACE_UPDATE: "surface:update";
         readonly SURFACE_MEDIA_UPDATE: "surface:media-update";
         readonly SURFACE_DELETE: "surface:delete";
+        readonly OBJECT_3D_UPSERT: "object3d:upsert";
+        readonly OBJECT_3D_DELETE: "object3d:delete";
+        readonly OBJECT_3D_TRANSFORM: "object3d:transform";
         readonly MEDIA_PLAY: "media:play";
         readonly MEDIA_PAUSE: "media:pause";
         readonly MEDIA_SEEK: "media:seek";
@@ -69,21 +65,15 @@ export declare const SOCKET_EVENTS: {
 };
 /**
  * Tipos derivados de las constantes.
- *
- * Se utilizan para restringir
- * los nombres de eventos admitidos.
  */
 export type ClientSocketEventName = typeof CLIENT_SOCKET_EVENTS[keyof typeof CLIENT_SOCKET_EVENTS];
 export type ServerSocketEventName = typeof SERVER_SOCKET_EVENTS[keyof typeof SERVER_SOCKET_EVENTS];
 /**
- * Configuración inicial para eventos
- * de actualización de superficies.
- *
- * Se recomienda limitar las emisiones
- * durante el arrastre de vértices.
+ * Configuración de comunicación en tiempo real.
  */
 export declare const SOCKET_CONFIG: {
     readonly surfaceUpdateIntervalMs: 50;
+    readonly object3DTransformIntervalMs: 50;
     readonly acknowledgmentTimeoutMs: 5000;
     readonly reconnectionAttempts: 10;
     readonly reconnectionDelayMs: 1000;

@@ -8,6 +8,9 @@ import {
   type SurfaceUpdatedPayload,
   type SurfaceMediaUpdatePayload,
   type SceneLoadPayload,
+  type Object3DUpsertPayload,
+  type Object3DDeletePayload,
+  type Object3DTransformPayload,
   type ProjectionModeUpdatedPayload
 } from "@projection/shared";  
 
@@ -37,7 +40,10 @@ export function connectPlayer(
 
   onProjectionModeUpdated: (
     payload: ProjectionModeUpdatedPayload
-  ) => void
+  ) => void,
+  onObject3DUpserted: (payload: Object3DUpsertPayload) => void,
+  onObject3DDeleted: (payload: Object3DDeletePayload) => void,
+  onObject3DTransformed: (payload: Object3DTransformPayload) => void
 ): void {
 
   disconnectPlayer();
@@ -148,6 +154,16 @@ socket.on(
     onProjectionModeUpdated(payload);
   }
 );
+
+  socket.on(SERVER_SOCKET_EVENTS.OBJECT_3D_UPSERT, (payload: Object3DUpsertPayload) => {
+    if (payload.sessionId === credentials.sessionId) onObject3DUpserted(payload);
+  });
+  socket.on(SERVER_SOCKET_EVENTS.OBJECT_3D_DELETE, (payload: Object3DDeletePayload) => {
+    if (payload.sessionId === credentials.sessionId) onObject3DDeleted(payload);
+  });
+  socket.on(SERVER_SOCKET_EVENTS.OBJECT_3D_TRANSFORM, (payload: Object3DTransformPayload) => {
+    if (payload.sessionId === credentials.sessionId) onObject3DTransformed(payload);
+  });
 
   socket.connect();
 }

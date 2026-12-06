@@ -1,7 +1,7 @@
 import type { UUID, ISODateString, Quad } from "./common.types.js";
 import type { Project } from "./project.types.js";
 import type { Surface } from "./surface.types.js";
-import type { ProjectionScene3D } from "./projection-3d.types.js";
+import type { ProjectionScene3D, ProjectionObject3D, Transform3D } from "./projection-3d.types.js";
 import type { MediaAsset } from "./media.types.js";
 import type { ProjectionSessionStatus, PlayerConnectionStatus } from "./session.types.js";
 /**
@@ -62,6 +62,20 @@ export interface SceneLoadPayload {
  * Se emite después de guardar la superficie
  * mediante REST.
  */
+export interface Object3DUpsertPayload {
+    sessionId: UUID;
+    object: ProjectionObject3D;
+}
+export interface Object3DDeletePayload {
+    sessionId: UUID;
+    objectId: UUID;
+}
+/** Cambio temporal transmitido durante arrastre; no se persiste aquí. */
+export interface Object3DTransformPayload {
+    sessionId: UUID;
+    objectId: UUID;
+    transform: Transform3D;
+}
 export interface SurfaceCreatePayload {
     sessionId: UUID;
     surface: Surface;
@@ -190,6 +204,7 @@ export interface SocketOperationAccepted {
  */
 export interface ClientToServerEvents {
     "session:join": (payload: SessionJoinPayload, callback: (response: SocketAck<SessionJoinResponse>) => void) => void;
+    "object3d:transform": (payload: Object3DTransformPayload, callback: (response: SocketAck<SocketOperationAccepted>) => void) => void;
     "surface:update": (payload: SurfaceUpdatePayload, callback: (response: SocketAck<SocketOperationAccepted>) => void) => void;
     "media:play": (payload: MediaPlayPayload, callback: (response: SocketAck<SocketOperationAccepted>) => void) => void;
     "media:pause": (payload: MediaPausePayload, callback: (response: SocketAck<SocketOperationAccepted>) => void) => void;
@@ -204,6 +219,9 @@ export interface ClientToServerEvents {
 export interface ServerToClientEvents {
     "session:state": (payload: SessionStatePayload) => void;
     "scene:load": (payload: SceneLoadPayload) => void;
+    "object3d:upsert": (payload: Object3DUpsertPayload) => void;
+    "object3d:delete": (payload: Object3DDeletePayload) => void;
+    "object3d:transform": (payload: Object3DTransformPayload) => void;
     "surface:create": (payload: SurfaceCreatePayload) => void;
     "surface:update": (payload: SurfaceUpdatedPayload) => void;
     "surface:media-update": (payload: SurfaceMediaUpdatePayload) => void;
