@@ -26,7 +26,8 @@ import {
   Monitor,
   Settings2,
   Pencil,
-  Trash2
+  Trash2,
+  Box
 } from "lucide-react-native";
 
 import type {
@@ -369,6 +370,8 @@ export default function ProjectDetailScreen() {
                     params: { projectId: project.id }
                   })
                 }
+                accessibilityRole="button"
+                accessibilityLabel="Administrar recursos multimedia"
               >
                 <View style={styles.contentIcon}>
                   <ImageIcon
@@ -384,6 +387,36 @@ export default function ProjectDetailScreen() {
 
                   <Text style={styles.contentDescription}>
                     Imágenes y videos del proyecto.
+                  </Text>
+                </View>
+
+                <ChevronRight
+                  size={21}
+                  color={colors.textDarkSecondary}
+                />
+              </Pressable>
+
+              <Pressable
+                style={styles.contentCard}
+                onPress={() =>
+                  router.push({
+                    pathname: "/(app)/project/scene/[projectId]",
+                    params: { projectId: project.id }
+                  })
+                }
+                accessibilityRole="button"
+                accessibilityLabel="Administrar escena 3D"
+              >
+                <View style={styles.contentIcon}>
+                  <Box size={25} color={colors.primary} />
+                </View>
+
+                <View style={styles.contentInfo}>
+                  <Text style={styles.contentTitle}>
+                    Escena 3D
+                  </Text>
+                  <Text style={styles.contentDescription}>
+                    Administra los objetos tridimensionales del proyecto.
                   </Text>
                 </View>
 

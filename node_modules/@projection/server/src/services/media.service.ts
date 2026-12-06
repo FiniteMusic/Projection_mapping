@@ -50,6 +50,36 @@ export const MEDIA_THUMBNAIL_DIRECTORY = path.resolve(
   "../../storage/thumbnails"
 );
 
+/**
+ * Directorio de recepción temporal de archivos.
+ */
+export const MEDIA_UPLOAD_DIRECTORY = path.resolve(
+  serviceDirectory,
+  "../../storage/uploads"
+);
+
+
+/**
+ * Inicializa los directorios utilizados
+ * por el sistema multimedia.
+ */
+export async function initializeMediaStorage(): Promise<void> {
+  await Promise.all([
+    mkdir(MEDIA_UPLOAD_DIRECTORY, {
+      recursive: true
+    }),
+
+    mkdir(MEDIA_STORAGE_DIRECTORY, {
+      recursive: true
+    }),
+
+    mkdir(MEDIA_THUMBNAIL_DIRECTORY, {
+      recursive: true
+    })
+  ]);
+}
+
+
 const MIME_EXTENSIONS: Record<
   SupportedMediaMimeType,
   string

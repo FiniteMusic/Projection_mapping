@@ -1,6 +1,12 @@
 
 import { z } from "zod";
 
+import {
+  VIDEO_UPLOAD_LIMITS,
+  SUPPORTED_VIDEO_INPUT_EXTENSIONS,
+  SUPPORTED_VIDEO_INPUT_MIME_TYPES
+} from "../constants/media.constants.js";
+
 /**
  * Unidades de almacenamiento.
  */
@@ -36,6 +42,46 @@ export const supportedMediaMimeTypeSchema = z.enum([
   "image/webp",
   "video/mp4"
 ]);
+
+
+
+/**
+ * Extensiones admitidas para videos de entrada.
+ */
+export const supportedVideoInputExtensionSchema =
+  z.enum(SUPPORTED_VIDEO_INPUT_EXTENSIONS);
+
+/**
+ * Formatos MIME admitidos para videos de entrada.
+ */
+export const supportedVideoInputMimeTypeSchema =
+  z.enum(SUPPORTED_VIDEO_INPUT_MIME_TYPES);
+
+/**
+ * Tamaño permitido para un video de entrada.
+ */
+export const videoInputSizeBytesSchema = z
+  .number()
+  .int()
+  .positive()
+  .max(
+    VIDEO_UPLOAD_LIMITS.maxBytes,
+    "El video supera el tamaño máximo de 1 GiB."
+  );
+
+/**
+ * Metadatos preliminares de un video de entrada.
+ *
+ * No sustituyen la inspección real del archivo
+ * realizada por Backend.
+ */
+export const videoUploadMetadataSchema =
+  z.strictObject({
+    extension: supportedVideoInputExtensionSchema,
+    mimeType: supportedVideoInputMimeTypeSchema.optional(),
+    sizeBytes: videoInputSizeBytesSchema
+  });
+
 
 /**
  * Estados del procesamiento multimedia.

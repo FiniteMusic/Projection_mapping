@@ -12,6 +12,7 @@ import { requireAuth } from "../middleware/auth.middleware.js";
 import {
   createProjectionSession,
   getProjectionSession,
+  getOpenProjectionSessions,
   endProjectionSession
 } from "../services/session.service.js";
 
@@ -65,6 +66,7 @@ sessionRouter.post(
             });
             return;
 
+          case "SESSION_ALREADY_OPEN":
           case "PROJECT_ARCHIVED":
           case "PAIRING_EXPIRED":
           case "PAIRING_MAX_ATTEMPTS":
@@ -107,6 +109,14 @@ sessionRouter.post("/", async (req, res) => {
         return;
       }
 
+      if (error.message === "SESSION_ALREADY_OPEN") {
+        res.status(409).json({
+          error: "SESSION_ALREADY_OPEN"
+        });
+
+        return;
+      }
+
       if (error.message === "PROJECT_ARCHIVED") {
         res.status(409).json({
           error: "PROJECT_ARCHIVED"
@@ -117,6 +127,15 @@ sessionRouter.post("/", async (req, res) => {
 
     throw error;
   }
+});
+
+
+sessionRouter.get("/active", async (req, res) => {
+  const sessions = await getOpenProjectionSessions(
+    req.user!.id
+  );
+
+  res.status(200).json({ sessions });
 });
 
 sessionRouter.get("/:sessionId", async (req, res) => {

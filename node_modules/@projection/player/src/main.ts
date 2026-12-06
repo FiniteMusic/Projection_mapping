@@ -22,6 +22,16 @@ import {
 } from "./rendering/scenes/surface.scene";
 
 
+import {
+  createObject3DScene,
+  type Object3DScene
+} from "./rendering/scenes/object-3d.scene";
+
+import {
+  DEFAULT_PROJECTION_CAMERA_3D
+} from "@projection/shared";
+
+
 import type {
   SurfaceUpdatedPayload,
   SurfaceMediaUpdatePayload,
@@ -117,6 +127,7 @@ const RENDER_MODE: RenderMode = "surface";
 let projectionRenderer: ProjectionRenderer | null = null;
 let testScene: TestScene | null = null;
 let surfaceScene: SurfaceScene | null = null;
+let object3DScene: Object3DScene | null = null;
 let sceneGeneration = 0;
 
 
@@ -339,6 +350,8 @@ function handleProjectionModeUpdated(
 
   surfaceScene.setMode(payload.mode);
 
+  object3DScene?.setMode(payload.mode);
+
   console.log(
     "[Player] Projection mode updated:",
     payload.mode
@@ -370,6 +383,24 @@ function handleSceneLoaded(
 
   surfaceScene.setMode(payload.mode);
   surfaceScene.loadSurfaces(payload.surfaces);
+
+
+  projectionRenderer?.configureCamera3D(
+    payload.scene3D?.camera ??
+      DEFAULT_PROJECTION_CAMERA_3D
+  );
+
+  object3DScene?.setMode(payload.mode);
+
+  object3DScene?.loadObjects(
+    payload.scene3D?.objects ?? []
+  );
+
+  console.log(
+    "[Player] 3D objects rendered:",
+    payload.scene3D?.objects.length ?? 0
+  );
+
 
   console.log(
     `[Player] ${payload.surfaces.length} surfaces rendered.`
@@ -435,12 +466,16 @@ function startProjection(): void {
     projectionRenderer = renderer;
 
     if (RENDER_MODE === "surface") {
-      renderer.useOrthographicCamera();
+      renderer.enableHybridRendering();
 
       surfaceScene = createSurfaceScene(
         renderer.getScene()
       );
-    } else {  
+
+      object3DScene = createObject3DScene(
+        renderer.getScene3D()
+      );
+    }else {  
       testScene = createTestScene(
         renderer.getScene()
       );
@@ -474,6 +509,9 @@ function stopProjection(): void {
 
   surfaceScene?.dispose();
   surfaceScene = null;
+
+  object3DScene?.dispose();
+  object3DScene = null;
 
   projectionRenderer?.dispose();
   projectionRenderer = null;

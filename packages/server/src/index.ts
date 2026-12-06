@@ -10,11 +10,13 @@ import { authRouter } from "./routes/auth.routes.js";
 import { testDatabaseConnection, pool } from "./config/database.js";
 import { projectRouter } from "./routes/project.routes.js";
 import { surfaceRouter } from "./routes/surface.routes.js";
+import { object3DRouter } from "./routes/object-3d.routes.js";
 import { mediaRouter } from "./routes/media.routes.js";
 import { sessionRouter } from "./routes/session.routes.js";
 import { pairingRouter } from "./routes/pairing.routes.js";
 import { playerMediaRouter } from "./routes/player-media.routes.js";
 import { authenticateSocket } from "./middleware/socket-auth.middleware.js";
+
 import {
   getSessionRoom,
   quadSchema,
@@ -24,13 +26,17 @@ import {
   type ProjectionModeUpdatePayload,
   type ProjectionModeUpdatedPayload,
   type SocketAck,
-  type SocketOperationAccepted
+  type SocketOperationAccepted,
+  DEFAULT_PROJECTION_CAMERA_3D
 } from "@projection/shared";
 
 import {
   getProjectionMode,
   setProjectionMode
 } from "./services/projection-mode.service.js";
+import {
+  initializeMediaStorage
+} from "./services/media.service.js";
 import { synchronizePlayerPresence } from "./services/player-presence.service.js";
 import { resetPlayerConnections } from "./repositories/session.repository.js";
 import { getSessionById } from "./repositories/session.repository.js";
@@ -41,12 +47,23 @@ import { getSurfacesByProject } from "./repositories/surface.repository.js";
 import { getMediaByProject } from "./repositories/media.repository.js";
 
 
+import {
+  getObjects3DByProject
+} from "./repositories/object-3d.repository.js";
+
+
 
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3000);
 
-const httpServer = createServer(app);
+const httpServer = createServer(
+  {
+    requestTimeout: 30 * 60 * 1000,
+    headersTimeout: 60 * 1000
+  },
+  app
+);
 
 const io = new Server(httpServer, {
   cors: {
@@ -75,6 +92,7 @@ app.use("/api/projects", projectRouter);
 app.use("/api/sessions", sessionRouter);
 app.use("/api/player", playerMediaRouter);
 app.use("/api", surfaceRouter);
+app.use("/api", object3DRouter);
 app.use("/api", mediaRouter);
 
 
@@ -332,18 +350,32 @@ if (role === "player") {
       return;
     }
 
-    const [surfaces, media] = await Promise.all([
+    const [surfaces, media, objects3D] =
+    await Promise.all([
       getSurfacesByProject(project.id),
-      getMediaByProject(project.id)
+      getMediaByProject(project.id),
+      getObjects3DByProject(project.id)
     ]);
 
+    
     socket.emit(SERVER_SOCKET_EVENTS.SCENE_LOAD, {
       sessionId,
+
       project,
+
       surfaces,
+
       media,
-      mode: getProjectionMode(sessionId)
+
+      mode: getProjectionMode(sessionId),
+
+      scene3D: {
+        objects: objects3D,
+
+        camera: DEFAULT_PROJECTION_CAMERA_3D
+      }
     });
+
 
     console.log(
       `[Socket.IO] Scene loaded: ${project.id} (${surfaces.length} surfaces)`
@@ -378,9 +410,16 @@ if (role === "player") {
 });
 
 
+
 async function startServer(): Promise<void> {
   try {
     await testDatabaseConnection();
+
+    await initializeMediaStorage();
+
+    console.log(
+      "[MEDIA] Storage directories initialized"
+    );
 
     const resetCount = await resetPlayerConnections();
 

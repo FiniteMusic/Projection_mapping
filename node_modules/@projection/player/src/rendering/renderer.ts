@@ -1,9 +1,26 @@
 
 import * as THREE from "three";
 
+import {
+  DEFAULT_PROJECTION_CAMERA_3D
+} from "@projection/shared";
+
+import type {
+  ProjectionCamera3D
+} from "@projection/shared";
+
 export class ProjectionRenderer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
+  private readonly scene3D: THREE.Scene;
+
+  private readonly camera3D:
+    THREE.PerspectiveCamera;
+
+  private hybridEnabled = false;  
+
+
+
   private camera:
   | THREE.PerspectiveCamera
   | THREE.OrthographicCamera;
@@ -18,6 +35,24 @@ export class ProjectionRenderer {
   constructor(container: HTMLElement) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x000000);
+
+
+    this.scene3D = new THREE.Scene();
+
+    this.scene3D.background =
+      new THREE.Color(0x000000);
+
+    this.camera3D = new THREE.PerspectiveCamera(
+      DEFAULT_PROJECTION_CAMERA_3D.fieldOfView,
+      1,
+      DEFAULT_PROJECTION_CAMERA_3D.near,
+      DEFAULT_PROJECTION_CAMERA_3D.far
+    );
+
+    this.configureCamera3D(
+      DEFAULT_PROJECTION_CAMERA_3D
+    );
+
 
     this.camera = new THREE.PerspectiveCamera(
       60,
@@ -55,6 +90,46 @@ export class ProjectionRenderer {
   this.resize(container);
   }
 
+
+  public getScene3D(): THREE.Scene {
+    return this.scene3D;
+  }
+
+  public configureCamera3D(
+    config: ProjectionCamera3D
+  ): void {
+    this.camera3D.position.set(
+      config.position.x,
+      config.position.y,
+      config.position.z
+    );
+
+    this.camera3D.rotation.set(
+      config.rotation.x,
+      config.rotation.y,
+      config.rotation.z,
+      "XYZ"
+    );
+
+    this.camera3D.fov = config.fieldOfView;
+
+    this.camera3D.near = config.near;
+
+    this.camera3D.far = config.far;
+
+    this.camera3D.updateProjectionMatrix();
+  }
+
+  public enableHybridRendering(): void {
+    this.hybridEnabled = true;
+
+    this.useOrthographicCamera();
+
+    this.scene.background = null;
+
+    this.renderer.autoClear = false;
+  }
+
   public getScene(): THREE.Scene {
     return this.scene;
   }
@@ -85,6 +160,10 @@ public resize(container: HTMLElement): void {
 
   this.camera.updateProjectionMatrix();
 
+  this.camera3D.aspect = width / height;
+
+  this.camera3D.updateProjectionMatrix();
+
   this.renderer.setSize(
     width,
     height,
@@ -110,7 +189,33 @@ public resize(container: HTMLElement): void {
 
       update?.(deltaTime);
 
-        this.renderer.render(this.scene, this.camera);
+        
+      if (this.hybridEnabled) {
+        this.renderer.clear(true, true, true);
+
+        // Primera pasada: geometrías 3D.
+        this.renderer.render(
+          this.scene3D,
+          this.camera3D
+        );
+
+        // Reiniciar profundidad sin borrar
+        // los colores renderizados.
+        this.renderer.clearDepth();
+
+        // Segunda pasada: superficies 2D.
+        this.renderer.render(
+          this.scene,
+          this.camera
+        );
+
+      } else {
+        this.renderer.render(
+          this.scene,
+          this.camera
+        );
+      }
+
 
         this.fpsFrameCount++;
         this.fpsElapsedTime += deltaTime;

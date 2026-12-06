@@ -9,6 +9,8 @@ import {
   type ReactNode
 } from "react";
 
+import { ApiError } from "@/services/api-error";
+
 import type { Socket } from "socket.io-client";
 
 import {
@@ -26,7 +28,10 @@ import {
   emitProjectionModeUpdate
 } from "@/services/socket.service";
 
-import { getSession } from "@/services/session.service";
+import {
+  getSession,
+  getOpenSessions
+} from "@/services/session.service";
 
 import {
   saveProjectionSession,
@@ -60,6 +65,7 @@ interface ProjectionSessionContextValue {
     surfaceId: string,
     corners: Quad
   ) => void;
+
 }
 
 
@@ -103,6 +109,7 @@ export function ProjectionSessionProvider({
     (nextSession: ProjectionSession | null) => {
       setSessionState(nextSession);
       setRestoreError(null);
+     
 
       storageQueueRef.current = storageQueueRef.current
         .then(async () => {
@@ -125,75 +132,132 @@ export function ProjectionSessionProvider({
     []
   );
 
-  const restoreSession = useCallback(async () => {
-    if (restoringRef.current) return;
+  
 
-    restoringRef.current = true;
-    setRestoring(true);
-    setRestoreError(null);
+const restoreSession = useCallback(async () => {
+  if (restoringRef.current) return;
 
-    try {
-      await storageQueueRef.current;
+  restoringRef.current = true;
 
-     const storedSessionId =
-  await getStoredProjectionSession();
+  setRestoring(true);
+  setRestoreError(null);
 
-      if (!storedSessionId) {
-        setSessionState(null);
-        return;
-      }
+  try {
+    await storageQueueRef.current;
 
-      const response = await getSession(storedSessionId);
+    // Consultar la sesión abierta del usuario.
+    const response = await getOpenSessions();
 
-      if (response.session.status === "ended") {
-        await clearProjectionSession();
-        setSessionState(null);
-        return;
-      }
+    const availableSessions =
+      response.sessions.filter(
+        (item) => item.status !== "ended"
+      );
 
-      await saveProjectionSession(response.session.id);
+    // Detectar inconsistencias anteriores.
+    if (availableSessions.length > 1) {
+      setSessionState(null);
 
-        setSessionState(response.session);
+      setRestoreError(
+        "Se detectaron sesiones duplicadas. " +
+        "Es necesario regularizar las vinculaciones."
+      );
+
+      console.error(
+        "[SESSION] Multiple open sessions detected:",
+        availableSessions.map((item) => item.id)
+      );
+
+      return;
+    }
+
+    // No existe una sesión abierta.
+    if (availableSessions.length === 0) {
+      setSession(null);
 
       console.log(
-        "[SESSION] Restored:",
-        response.session.id
+        "[SESSION] No open session found"
       );
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "";
 
-      if (message === "API request failed: 404") {
-        try {
-          await clearProjectionSession();
-          setSessionState(null);
-        } catch (storageError) {
-          setRestoreError(
-            "No fue posible eliminar la referencia local."
-          );
-
-          console.warn(
-            "[SESSION] Storage error:",
-            storageError
-          );
-        }
-      } else {
-        setRestoreError(
-          "No fue posible recuperar la sesión de proyección."
-        );
-
-        console.warn(
-          "[SESSION] Restoration failed:",
-          error
-        );
-      }
-    } finally {
-      restoringRef.current = false;
-      setRestoring(false);
+      return;
     }
-  }, []);
+
+    // Recuperar la única sesión disponible.
+    const recoveredSession = availableSessions[0]!;
+
+    setSession(recoveredSession);
+
+    console.log(
+      "[SESSION] Restored:",
+      recoveredSession.id
+    );
+
+  
+} catch (error) {
+  let message =
+    "No fue posible recuperar la sesión de proyección.";
+
+  if (error instanceof ApiError) {
+    switch (error.kind) {
+      case "TIMEOUT":
+        message =
+          "El servidor tardó demasiado en responder. " +
+          "Intenta nuevamente.";
+        break;
+
+      case "NETWORK":
+        message =
+          "No fue posible conectar con el servidor. " +
+          "Comprueba tu conexión y que Backend esté iniciado.";
+        break;
+
+      case "INVALID_RESPONSE":
+        message =
+          "El servidor devolvió una respuesta inválida.";
+        break;
+
+      case "ABORTED":
+        message =
+          "La consulta de sesión fue cancelada.";
+        break;
+
+      case "HTTP":
+        if (error.status === 401) {
+          message =
+            "No fue posible autenticar tu cuenta.";
+        } else if (
+          error.status !== undefined &&
+          error.status >= 500
+        ) {
+          message =
+            "El servidor presentó un error interno. " +
+            "Intenta nuevamente.";
+        }
+        break;
+    }
+  }
+
+  setRestoreError(message);
+
+  console.warn(
+    "[SESSION] Restoration failed:",
+    error
+  );
+
+} finally {
+  restoringRef.current = false;
+  setRestoring(false);
+}
+
+}, [setSession]);
+
+
+
+
+
 
   useEffect(() => {
+    console.log("[RESTORE] Initialization effect executed");
+
     void restoreSession();
   }, [restoreSession]);
 
@@ -410,6 +474,8 @@ export function ProjectionSessionProvider({
   );
 
   
+
+    
   return (
     <ProjectionSessionContext.Provider
       value={{

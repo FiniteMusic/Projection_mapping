@@ -14,6 +14,10 @@ import type {
 } from "./surface.types.js";
 
 import type {
+  ProjectionScene3D
+} from "./projection-3d.types.js";
+
+import type {
   MediaAsset
 } from "./media.types.js";
 
@@ -85,8 +89,9 @@ export interface SceneLoadPayload {
   surfaces: Surface[];
   media: MediaAsset[];
   mode: ProjectionMode;
-}
 
+  scene3D?: ProjectionScene3D;
+}
 /**
  * Notificación de creación de superficie.
  *

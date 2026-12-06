@@ -26,6 +26,7 @@ export declare const PROJECT_ROUTES: {
     readonly base: "/api/projects";
     readonly byId: (projectId: string) => string;
     readonly surfaces: (projectId: string) => string;
+    readonly objects3D: (projectId: string) => string;
     readonly media: (projectId: string) => string;
 };
 /**
@@ -33,6 +34,12 @@ export declare const PROJECT_ROUTES: {
  */
 export declare const SURFACE_ROUTES: {
     readonly byId: (surfaceId: string) => string;
+};
+/**
+ * Rutas de objetos tridimensionales.
+ */
+export declare const OBJECT_3D_ROUTES: {
+    readonly byId: (objectId: string) => string;
 };
 /**
  * Rutas de recursos multimedia.
@@ -46,6 +53,7 @@ export declare const MEDIA_ROUTES: {
  */
 export declare const SESSION_ROUTES: {
     readonly base: "/api/sessions";
+    readonly active: "/api/sessions/active";
     readonly byId: (sessionId: string) => string;
     readonly pairing: "/api/sessions/pairing";
     readonly pair: "/api/sessions/pair";
@@ -68,6 +76,7 @@ export declare const API_ROUTES: {
         readonly base: "/api/projects";
         readonly byId: (projectId: string) => string;
         readonly surfaces: (projectId: string) => string;
+        readonly objects3D: (projectId: string) => string;
         readonly media: (projectId: string) => string;
     };
     readonly surfaces: {
@@ -79,11 +88,15 @@ export declare const API_ROUTES: {
     };
     readonly sessions: {
         readonly base: "/api/sessions";
+        readonly active: "/api/sessions/active";
         readonly byId: (sessionId: string) => string;
         readonly pairing: "/api/sessions/pairing";
         readonly pair: "/api/sessions/pair";
         readonly pairingStatus: "/api/sessions/pairing/status";
         readonly end: (sessionId: string) => string;
+    };
+    readonly objects3D: {
+        readonly byId: (objectId: string) => string;
     };
 };
 /**
