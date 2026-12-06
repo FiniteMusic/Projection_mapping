@@ -33,6 +33,9 @@ import {
 
 
 import type {
+  Object3DUpsertPayload,
+  Object3DDeletePayload,
+  Object3DTransformPayload,
   SurfaceUpdatedPayload,
   SurfaceMediaUpdatePayload,
   SceneLoadPayload,
@@ -254,6 +257,18 @@ async function applySurfaceMedia(
 
 
 
+
+function handleObject3DUpserted(payload: Object3DUpsertPayload): void {
+  object3DScene?.upsertObject(payload.object);
+}
+
+function handleObject3DDeleted(payload: Object3DDeletePayload): void {
+  object3DScene?.removeObject(payload.objectId);
+}
+
+function handleObject3DTransformed(payload: Object3DTransformPayload): void {
+  object3DScene?.transformObject(payload.objectId, payload.transform);
+}
 
 function handleSurfaceUpdated(
   payload: SurfaceUpdatedPayload
@@ -615,7 +630,10 @@ connectPlayer(
   handleSurfaceUpdated,
 handleSceneLoaded,
 handleSurfaceMediaUpdated,
-handleProjectionModeUpdated
+handleProjectionModeUpdated,
+handleObject3DUpserted,
+handleObject3DDeleted,
+handleObject3DTransformed
 );
 
 

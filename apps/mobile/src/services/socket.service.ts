@@ -4,6 +4,7 @@ import { io, type Socket } from "socket.io-client";
 import {
   CLIENT_SOCKET_EVENTS,
   SOCKET_CONFIG,
+  type Object3DTransformPayload,
   type SurfaceUpdatePayload,
   type ProjectionModeUpdatePayload,
   type ProjectionModeUpdatedPayload,
@@ -88,3 +89,20 @@ export async function emitProjectionModeUpdate(
   return response.data;
 }
 
+
+/** Actualización efímera de la escena durante la edición. */
+export function emitObject3DTransform(
+  socket: Socket,
+  payload: Object3DTransformPayload
+): void {
+  if (!socket.connected) return;
+  socket.volatile.emit(
+    CLIENT_SOCKET_EVENTS.OBJECT_3D_TRANSFORM,
+    payload,
+    (response: SocketAck<SocketOperationAccepted>) => {
+      if (!response.ok) {
+        console.warn("[SOCKET] Object transform rejected:", response.error);
+      }
+    }
+  );
+}

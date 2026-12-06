@@ -83,10 +83,10 @@ describe("Socket Events", () => {
       ).toBe(events.length);
     });
 
-    it("contiene siete eventos", () => {
+    it("contiene ocho eventos", () => {
       expect(
         Object.keys(CLIENT_SOCKET_EVENTS)
-      ).toHaveLength(7);
+      ).toHaveLength(8);
     });
 
   });
@@ -167,10 +167,10 @@ describe("Socket Events", () => {
       ).toBe(events.length);
     });
 
-    it("contiene once eventos", () => {
+    it("contiene catorce eventos", () => {
       expect(
         Object.keys(SERVER_SOCKET_EVENTS)
-      ).toHaveLength(11);
+      ).toHaveLength(14);
     });
 
   });
@@ -196,6 +196,67 @@ describe("Socket Events", () => {
     });
 
   });
+
+
+
+describe("Contratos de sincronización 3D", () => {
+  it("define el evento de transformación 3D del cliente", () => {
+    expect(
+      CLIENT_SOCKET_EVENTS.OBJECT_3D_TRANSFORM
+    ).toBe("object3d:transform");
+  });
+
+  it("define el evento de creación y actualización 3D", () => {
+    expect(
+      SERVER_SOCKET_EVENTS.OBJECT_3D_UPSERT
+    ).toBe("object3d:upsert");
+  });
+
+  it("define el evento de eliminación 3D", () => {
+    expect(
+      SERVER_SOCKET_EVENTS.OBJECT_3D_DELETE
+    ).toBe("object3d:delete");
+  });
+
+  it("define el evento de transformación 3D del servidor", () => {
+    expect(
+      SERVER_SOCKET_EVENTS.OBJECT_3D_TRANSFORM
+    ).toBe("object3d:transform");
+  });
+
+  it("mantiene consistente la transformación en ambas direcciones", () => {
+    expect(
+      CLIENT_SOCKET_EVENTS.OBJECT_3D_TRANSFORM
+    ).toBe(
+      SERVER_SOCKET_EVENTS.OBJECT_3D_TRANSFORM
+    );
+  });
+
+  it("establece actualizaciones 3D cada 50 ms", () => {
+    expect(
+      SOCKET_CONFIG.object3DTransformIntervalMs
+    ).toBe(50);
+  });
+
+  it("mantiene un intervalo de transformación positivo", () => {
+    expect(
+      SOCKET_CONFIG.object3DTransformIntervalMs
+    ).toBeGreaterThan(0);
+  });
+
+  it("mantiene object3d:upsert exclusivo del servidor", () => {
+    expect(
+      Object.values(CLIENT_SOCKET_EVENTS)
+    ).not.toContain("object3d:upsert");
+  });
+
+  it("mantiene object3d:delete exclusivo del servidor", () => {
+    expect(
+      Object.values(CLIENT_SOCKET_EVENTS)
+    ).not.toContain("object3d:delete");
+  });
+});
+
 
   describe("Eventos compartidos", () => {
 

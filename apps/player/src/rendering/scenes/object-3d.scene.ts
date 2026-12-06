@@ -28,6 +28,11 @@ export interface Object3DScene {
     objectId: string
   ) => boolean;
 
+  transformObject: (
+    objectId: string,
+    transform: import("@projection/shared").Transform3D
+  ) => boolean;
+
   dispose: () => void;
 }
 
@@ -83,6 +88,19 @@ export function createObject3DScene(
     );
   }
 
+  function transformObject(
+    objectId: string,
+    transform: import("@projection/shared").Transform3D
+  ): boolean {
+    const object = objects.get(objectId);
+    if (!object) return false;
+    const mesh = object.mesh;
+    mesh.position.set(transform.position.x, transform.position.y, transform.position.z);
+    mesh.rotation.set(transform.rotation.x, transform.rotation.y, transform.rotation.z, "XYZ");
+    mesh.scale.set(transform.scale.x, transform.scale.y, transform.scale.z);
+    return true;
+  }
+
   function clearObjects(): void {
     for (const resource of objects.values()) {
       resource.dispose();
@@ -122,6 +140,7 @@ export function createObject3DScene(
     setMode,
     upsertObject,
     removeObject,
+    transformObject,
     dispose
   };
 }

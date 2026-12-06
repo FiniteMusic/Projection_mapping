@@ -2,15 +2,20 @@
 import { Router } from "express";
 
 import type { Response } from "express";
+import type { Server } from "socket.io";
 
 import {
   createObject3DRequestSchema,
-  updateObject3DRequestSchema
+  updateObject3DRequestSchema,
+  getSessionRoom,
+  SERVER_SOCKET_EVENTS
 } from "@projection/shared";
 
 import {
   requireAuth
 } from "../middleware/auth.middleware.js";
+
+import { getActiveSessionIdsByProject } from "../repositories/session.repository.js";
 
 import {
   projectBelongsToUser
@@ -28,6 +33,36 @@ import {
 export const object3DRouter = Router();
 
 object3DRouter.use(requireAuth);
+
+/** Emitir después de confirmar la escritura en la base de datos. */
+async function broadcast3D(
+  req: import("express").Request,
+  projectId: string,
+  event: "upsert" | "delete",
+  payload: { object?: import("@projection/shared").ProjectionObject3D; objectId?: string }
+): Promise<void> {
+  try {
+    const io = req.app.get("io") as Server;
+    const ids = await getActiveSessionIdsByProject(projectId);
+    for (const sessionId of ids) {
+      if (event === "upsert" && payload.object) {
+        io.to(getSessionRoom(sessionId)).emit(
+          SERVER_SOCKET_EVENTS.OBJECT_3D_UPSERT,
+          { sessionId, object: payload.object }
+        );
+      } else if (event === "delete" && payload.objectId) {
+        io.to(getSessionRoom(sessionId)).emit(
+          SERVER_SOCKET_EVENTS.OBJECT_3D_DELETE,
+          { sessionId, objectId: payload.objectId }
+        );
+      }
+    }
+  } catch (error) {
+    // La persistencia ya se confirmó; nunca volverla a ejecutar por un error de emisión.
+    console.error("[Socket.IO] Object3D broadcast failed:", error);
+  }
+}
+
 
 /**
  * Gestiona errores controlados del repositorio.
@@ -96,6 +131,7 @@ object3DRouter.post(
       );
 
       res.status(201).json({ object });
+      await broadcast3D(req, object.projectId, "upsert", { object });
 
     } catch (error) {
       if (!handleRepositoryError(error, res)) {
@@ -195,6 +231,7 @@ object3DRouter.patch(
       }
 
       res.status(200).json({ object });
+      await broadcast3D(req, object.projectId, "upsert", { object });
 
     } catch (error) {
       if (!handleRepositoryError(error, res)) {
@@ -210,10 +247,13 @@ object3DRouter.patch(
 object3DRouter.delete(
   "/objects-3d/:objectId",
   async (req, res) => {
-    const deleted = await deleteObject3D(
-      String(req.params.objectId),
-      req.user!.id
-    );
+    const objectId = String(req.params.objectId);
+    const existing = await getObject3DForUser(objectId, req.user!.id);
+    if (!existing) {
+      res.status(404).json({ error: "OBJECT_3D_NOT_FOUND" });
+      return;
+    }
+    const deleted = await deleteObject3D(objectId, req.user!.id);
 
     if (!deleted) {
       res.status(404).json({
@@ -223,5 +263,6 @@ object3DRouter.delete(
     }
 
     res.status(204).send();
+    await broadcast3D(req, existing.projectId, "delete", { objectId });
   }
 );

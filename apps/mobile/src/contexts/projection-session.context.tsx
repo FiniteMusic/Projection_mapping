@@ -15,6 +15,9 @@ import type { Socket } from "socket.io-client";
 
 import {
   isValidQuad,
+  transform3DSchema,
+  SOCKET_CONFIG,
+  type Transform3D,
   SERVER_SOCKET_EVENTS,
   type ProjectionSession,
   type ProjectionMode,
@@ -25,6 +28,7 @@ import {
 import {
   createControllerSocket,
   emitSurfaceUpdate,
+  emitObject3DTransform,
   emitProjectionModeUpdate
 } from "@/services/socket.service";
 
@@ -59,6 +63,12 @@ interface ProjectionSessionContextValue {
   changeProjectionMode: (
     mode: ProjectionMode
   ) => Promise<void>;
+
+  updateObject3DTransform: (
+    projectId: string,
+    objectId: string,
+    transform: Transform3D
+  ) => void;
 
   updateSurfaceCorners: (
     projectId: string,
@@ -444,6 +454,21 @@ const restoreSession = useCallback(async () => {
     [sessionId, projectionMode]
   );
 
+  const last3DUpdate = useRef(0);
+
+  const updateObject3DTransform = useCallback(
+    (projectId: string, objectId: string, transform: Transform3D) => {
+      const socket = socketRef.current;
+      if (!socket?.connected || !session || session.status === "ended" ||
+          session.projectId !== projectId || !transform3DSchema.safeParse(transform).success) return;
+      const now = Date.now();
+      if (now - last3DUpdate.current < SOCKET_CONFIG.object3DTransformIntervalMs) return;
+      last3DUpdate.current = now;
+      emitObject3DTransform(socket, { sessionId: session.id, objectId, transform });
+    },
+    [session]
+  );
+
   const updateSurfaceCorners = useCallback(
     (
       projectId: string,
@@ -489,7 +514,8 @@ const restoreSession = useCallback(async () => {
         restoreSession,
         setSession,
         changeProjectionMode,
-        updateSurfaceCorners
+        updateSurfaceCorners,
+        updateObject3DTransform
       }}
     >
       {children}
