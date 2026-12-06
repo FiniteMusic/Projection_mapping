@@ -27,7 +27,9 @@ import {
   type ProjectionModeUpdatedPayload,
   type SocketAck,
   type SocketOperationAccepted,
-  DEFAULT_PROJECTION_CAMERA_3D
+  DEFAULT_PROJECTION_CAMERA_3D,
+  transform3DSchema,
+  type Object3DTransformPayload
 } from "@projection/shared";
 
 import {
@@ -237,6 +239,54 @@ socket.emit(
         message: payload.message
       });
     });
+
+    socket.on(
+      CLIENT_SOCKET_EVENTS.OBJECT_3D_TRANSFORM,
+      async (
+        payload: Object3DTransformPayload,
+        callback: (response: SocketAck<SocketOperationAccepted>) => void
+      ) => {
+        if (typeof callback !== "function") return;
+        const reject = (code: string, message: string) =>
+          callback({ ok: false, error: { code, message } });
+        if (socket.data.role !== "controller") {
+          reject("FORBIDDEN", "Only controllers may transform objects");
+          return;
+        }
+        if (!payload || payload.sessionId !== sessionId ||
+            typeof payload.objectId !== "string") {
+          reject("INVALID_PAYLOAD", "Invalid object3d transform payload");
+          return;
+        }
+        const parsed = transform3DSchema.safeParse(payload.transform);
+        if (!parsed.success) {
+          reject("INVALID_TRANSFORM", "Invalid transform");
+          return;
+        }
+        try {
+          const session = await getSessionById(sessionId);
+          if (!session || session.status === "ended") {
+            reject("SESSION_NOT_FOUND", "Session has ended");
+            return;
+          }
+          // Validación de pertenencia al proyecto de la sesión.
+          const objects = await getObjects3DByProject(session.projectId);
+          if (!objects.some(o => o.id === payload.objectId)) {
+            reject("OBJECT_3D_NOT_FOUND", "Object does not belong to session project");
+            return;
+          }
+          socket.to(room).emit(SERVER_SOCKET_EVENTS.OBJECT_3D_TRANSFORM, {
+            sessionId,
+            objectId: payload.objectId,
+            transform: parsed.data
+          });
+          callback({ ok: true, data: { accepted: true } });
+        } catch (error) {
+          console.error("[Socket.IO] Object 3D transform rejected:", error);
+          reject("INTERNAL_ERROR", "Unable to transform object");
+        }
+      }
+    );
 
     socket.on(
       CLIENT_SOCKET_EVENTS.SURFACE_UPDATE,

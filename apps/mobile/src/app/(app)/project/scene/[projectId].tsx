@@ -34,10 +34,14 @@ import {
 import {
   PROJECTION_3D_LIMITS,
   type Geometry3D,
-  type ProjectionObject3D
+  type ProjectionObject3D,
+  type Transform3D
 } from "@projection/shared";
 
 import { colors } from "@/constants/theme";
+
+import { useProjectionSession } from "@/contexts/projection-session.context";
+import TransformPanel from "@/components/projection-3d/TransformPanel";
 
 import Object3DCard from
   "@/components/projection-3d/Object3DCard";
@@ -62,6 +66,8 @@ const GEOMETRY_NAMES = {
 
 export default function SceneEditorScreen() {
   const router = useRouter();
+  const { updateObject3DTransform } = useProjectionSession();
+  const [savingTransform, setSavingTransform] = useState(false);
 
   const { projectId } = useLocalSearchParams<{
     projectId: string;
@@ -223,6 +229,21 @@ export default function SceneEditorScreen() {
         )
       );
     });
+  }
+
+  async function handleSaveTransform(objectId: string, transform: Transform3D) {
+    setSavingTransform(true);
+    try {
+      const response = await updateObject3D(objectId, { transform });
+      setObjects(current => current.map(item =>
+        item.id === objectId ? response.object : item
+      ));
+    } catch (error) {
+      Alert.alert("Error", "No fue posible guardar la transformación.");
+      throw error;
+    } finally {
+      setSavingTransform(false);
+    }
   }
 
   function handleDelete(object: ProjectionObject3D) {
@@ -428,58 +449,17 @@ export default function SceneEditorScreen() {
               )}
 
               {selectedObject && (
-                <View style={styles.card}>
-                  <Text style={styles.sectionTitle}>
-                    Transformación del objeto
-                  </Text>
-
-                  <Text style={styles.muted}>
-                    {selectedObject.name}
-                  </Text>
-
-                  {(
-                    [
-                      ["position", "Posición"],
-                      ["rotation", "Rotación"],
-                      ["scale", "Escala"]
-                    ] as const
-                  ).map(([key, label]) => {
-                    const vector =
-                      selectedObject.transform[key];
-
-                    return (
-                      <View
-                        key={key}
-                        style={styles.transformGroup}
-                      >
-                        <Text style={styles.transformLabel}>
-                          {label}
-                          {key === "rotation" ? " (rad)" : ""}
-                          {key === "position" ? " (m)" : ""}
-                        </Text>
-
-                        <View style={styles.vectorRow}>
-                          {(["x", "y", "z"] as const).map(
-                            axis => (
-                              <View
-                                key={axis}
-                                style={styles.vectorValue}
-                              >
-                                <Text style={styles.muted}>
-                                  {axis.toUpperCase()}
-                                </Text>
-
-                                <Text style={styles.number}>
-                                  {vector[axis].toFixed(2)}
-                                </Text>
-                              </View>
-                            )
-                          )}
-                        </View>
-                      </View>
-                    );
-                  })}
-                </View>
+                <TransformPanel
+                  key={selectedObject.id}
+                  object={selectedObject}
+                  saving={savingTransform}
+                  onPreview={transform => {
+                    if (projectId) {
+                      updateObject3DTransform(projectId, selectedObject.id, transform);
+                    }
+                  }}
+                  onSave={transform => handleSaveTransform(selectedObject.id, transform)}
+                />
               )}
             </>
           )}

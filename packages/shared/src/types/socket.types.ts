@@ -14,7 +14,9 @@ import type {
 } from "./surface.types.js";
 
 import type {
-  ProjectionScene3D
+  ProjectionScene3D,
+  ProjectionObject3D,
+  Transform3D
 } from "./projection-3d.types.js";
 
 import type {
@@ -98,6 +100,23 @@ export interface SceneLoadPayload {
  * Se emite después de guardar la superficie
  * mediante REST.
  */
+export interface Object3DUpsertPayload {
+  sessionId: UUID;
+  object: ProjectionObject3D;
+}
+
+export interface Object3DDeletePayload {
+  sessionId: UUID;
+  objectId: UUID;
+}
+
+/** Cambio temporal transmitido durante arrastre; no se persiste aquí. */
+export interface Object3DTransformPayload {
+  sessionId: UUID;
+  objectId: UUID;
+  transform: Transform3D;
+}
+
 export interface SurfaceCreatePayload {
   sessionId: UUID;
   surface: Surface;
@@ -253,6 +272,11 @@ export interface ClientToServerEvents {
     ) => void
   ) => void;
 
+  "object3d:transform": (
+    payload: Object3DTransformPayload,
+    callback: (response: SocketAck<SocketOperationAccepted>) => void
+  ) => void;
+
   "surface:update": (
     payload: SurfaceUpdatePayload,
     callback: (
@@ -302,6 +326,18 @@ export interface ServerToClientEvents {
 
   "scene:load": (
     payload: SceneLoadPayload
+  ) => void;
+
+  "object3d:upsert": (
+    payload: Object3DUpsertPayload
+  ) => void;
+
+  "object3d:delete": (
+    payload: Object3DDeletePayload
+  ) => void;
+
+  "object3d:transform": (
+    payload: Object3DTransformPayload
   ) => void;
 
   "surface:create": (
