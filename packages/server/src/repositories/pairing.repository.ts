@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { RowDataPacket, ResultSetHeader } from "mysql2";
+import {
+  assertNoOpenSession
+} from "./session-lock.repository.js";
 
 import { pool } from "../config/database.js";
 
@@ -177,6 +180,8 @@ export async function confirmPairing(
   try {
     await connection.beginTransaction();
     transactionActive = true;
+
+    await assertNoOpenSession(connection, userId);
 
     const [projects] = await connection.execute<RowDataPacket[]>(
       `SELECT id, status

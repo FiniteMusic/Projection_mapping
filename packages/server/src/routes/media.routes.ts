@@ -1,19 +1,21 @@
 
 import { Router } from "express";
 import type { Request, Response, NextFunction } from "express";
-import multer from "multer";
+
 import path from "node:path";
-import os from "node:os";
-import { randomUUID } from "node:crypto";
+
 import { rm } from "node:fs/promises";
 
 import {
-  MEDIA_LIMITS,
   uploadMediaFieldsSchema,
   updateMediaRequestSchema
 } from "@projection/shared";
 
 import { requireAuth } from "../middleware/auth.middleware.js";
+
+import {
+  receiveMediaFile
+} from "../middleware/media-upload.middleware.js";
 
 import {
   insertMedia,
@@ -65,46 +67,47 @@ function resolveMediaName(
 
 mediaRouter.use(requireAuth);
 
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: os.tmpdir(),
-    filename: (_req, _file, callback) => {
-      callback(null, `projection-${randomUUID()}.tmp`);
-    }
-  }),
-  limits: {
-    fileSize: MEDIA_LIMITS.videoMaxBytes,
-    files: 1,
-    fields: 1
-  }
-});
 
-function receiveFile(
+/**
+ * Comprueba que el proyecto pertenece
+ * al usuario antes de recibir archivos.
+ */
+async function requireMediaProjectOwner(
   req: Request,
   res: Response,
   next: NextFunction
-): void {
-  upload.single("file")(req, res, error => {
-    if (error) {
-      if (error instanceof multer.MulterError) {
-        res.status(400).json({
-          error: "UPLOAD_ERROR",
-          message: error.message
-        });
-        return;
-      }
+): Promise<void> {
+  try {
+    const projectId = String(
+      req.params.projectId
+    );
 
-      next(error);
+    const belongsToUser =
+      await projectBelongsToUser(
+        projectId,
+        req.user!.id
+      );
+
+    if (!belongsToUser) {
+      res.status(404).json({
+        error: "PROJECT_NOT_FOUND"
+      });
+
       return;
     }
 
     next();
-  });
+
+  } catch (error) {
+    next(error);
+  }
 }
+
 
 mediaRouter.post(
   "/projects/:projectId/media",
-  receiveFile,
+  requireMediaProjectOwner,
+  receiveMediaFile,
   async (req, res) => {
     const temporaryPath = req.file?.path;
     let storedPath: string | null = null;

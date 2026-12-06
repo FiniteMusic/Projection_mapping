@@ -1,8 +1,10 @@
 
-import type {
-  PairSessionRequest,
-  PairSessionResponse,
-  SessionResponse
+import {
+  SESSION_ROUTES,
+  type PairSessionRequest,
+  type PairSessionResponse,
+  type SessionResponse,
+  type OpenSessionsResponse
 } from "@projection/shared";
 
 import {
@@ -13,7 +15,7 @@ export async function pairSession(
   data: PairSessionRequest
 ): Promise<PairSessionResponse> {
   return authenticatedRequest<PairSessionResponse>(
-    "/api/sessions/pair",
+    SESSION_ROUTES.pair,
     {
       method: "POST",
       headers: {
@@ -28,7 +30,14 @@ export async function getSession(
   sessionId: string
 ): Promise<SessionResponse> {
   return authenticatedRequest<SessionResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}`
+    SESSION_ROUTES.byId(sessionId)
+  );
+}
+
+export async function getOpenSessions():
+  Promise<OpenSessionsResponse> {
+  return authenticatedRequest<OpenSessionsResponse>(
+    SESSION_ROUTES.active
   );
 }
 
@@ -36,7 +45,7 @@ export async function endSession(
   sessionId: string
 ): Promise<SessionResponse> {
   return authenticatedRequest<SessionResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/end`,
+    SESSION_ROUTES.end(sessionId),
     {
       method: "POST",
       headers: {

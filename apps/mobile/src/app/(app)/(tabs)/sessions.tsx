@@ -10,6 +10,7 @@ import {
   TextInput,
   View
 } from "react-native";
+import { ApiError } from "@/services/api-error";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -245,17 +246,44 @@ const selectedSurface = projectSurfaces.find(
         "Vinculación exitosa",
         "El reproductor fue vinculado al proyecto."
       );
+    
     } catch (err) {
       console.error("[SESSIONS] Pairing:", err);
+
+      if (err instanceof ApiError) {
+        if (
+          err.status === 409 &&
+          err.code === "SESSION_ALREADY_OPEN"
+        ) {
+          setPairingCode("");
+
+          await restoreSession();
+
+          return;
+        }
+
+        if (
+          err.kind === "TIMEOUT" ||
+          err.kind === "NETWORK"
+        ) {
+          // Backend pudo completar la vinculación
+          // aunque Mobile no recibiera la respuesta.
+          await restoreSession();
+
+          return;
+        }
+      }
 
       setError(
         "No fue posible vincular el reproductor. " +
         "Comprueba que el código sea correcto, " +
         "esté vigente y no haya sido utilizado."
       );
+
     } finally {
       setPairing(false);
     }
+
   }
 
   async function handleRefresh() {

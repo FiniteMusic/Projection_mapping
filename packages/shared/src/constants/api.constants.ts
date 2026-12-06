@@ -35,6 +35,9 @@ export const PROJECT_ROUTES = {
   surfaces: (projectId: string) =>
     `${API_PREFIX}/projects/${encodeURIComponent(projectId)}/surfaces`,
 
+  objects3D: (projectId: string) =>
+  `${API_PREFIX}/projects/${encodeURIComponent(projectId)}/objects-3d`,
+
   media: (projectId: string) =>
     `${API_PREFIX}/projects/${encodeURIComponent(projectId)}/media`
 } as const;
@@ -46,6 +49,16 @@ export const SURFACE_ROUTES = {
   byId: (surfaceId: string) =>
     `${API_PREFIX}/surfaces/${encodeURIComponent(surfaceId)}`
 } as const;
+
+
+/**
+ * Rutas de objetos tridimensionales.
+ */
+export const OBJECT_3D_ROUTES = {
+  byId: (objectId: string) =>
+    `${API_PREFIX}/objects-3d/${encodeURIComponent(objectId)}`
+} as const;
+
 
 /**
  * Rutas de recursos multimedia.
@@ -64,6 +77,9 @@ export const MEDIA_ROUTES = {
 
 export const SESSION_ROUTES = {
   base: `${API_PREFIX}/sessions`,
+
+
+  active: `${API_PREFIX}/sessions/active`,
 
   byId: (sessionId: string) =>
     `${API_PREFIX}/sessions/${encodeURIComponent(sessionId)}`,
@@ -91,7 +107,8 @@ export const API_ROUTES = {
   projects: PROJECT_ROUTES,
   surfaces: SURFACE_ROUTES,
   media: MEDIA_ROUTES,
-  sessions: SESSION_ROUTES
+  sessions: SESSION_ROUTES,
+  objects3D: OBJECT_3D_ROUTES
 } as const;
 
 /**

@@ -43,6 +43,12 @@ export default function AppLayout() {
             animation: "slide_from_right"
           }}
         />
+        <Stack.Screen
+          name="project/scene/[projectId]"
+          options={{
+            animation: "slide_from_right"
+          }}
+        />
       </Stack>
     </ProjectionSessionProvider>
   );

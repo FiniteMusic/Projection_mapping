@@ -43,6 +43,8 @@ export type {
 export type {
   MediaType,
   SupportedMediaMimeType,
+  SupportedVideoInputExtension,
+  SupportedVideoInputMimeType,
   MediaStatus,
   MediaAsset,
   UploadMediaFields,
@@ -70,7 +72,8 @@ export type {
   SessionStatusResponse,
   EndSessionRequest,
   PendingPairing,
-  PendingPairingStatus
+  PendingPairingStatus,
+  OpenSessionsResponse
 } from "./types/session.types.js";
 
 
@@ -158,11 +161,16 @@ export {
 } from "./schemas/surface.schema.js";
 
 
+
 export {
   MEBIBYTE,
   MEDIA_LIMITS,
   mediaTypeSchema,
   supportedMediaMimeTypeSchema,
+  supportedVideoInputExtensionSchema,
+  supportedVideoInputMimeTypeSchema,
+  videoInputSizeBytesSchema,
+  videoUploadMetadataSchema,
   mediaStatusSchema,
   mediaNameSchema,
   mediaDimensionsSchema,
@@ -173,6 +181,7 @@ export {
   uploadMediaFieldsSchema,
   updateMediaRequestSchema
 } from "./schemas/media.schema.js";
+
 
 
 
@@ -208,6 +217,7 @@ export {
   HTTP_STATUS,
   HTTP_HEADERS,
   CONTENT_TYPES,
+  OBJECT_3D_ROUTES,
   PAGINATION_DEFAULTS
 } from "./constants/api.constants.js";
 
@@ -244,3 +254,66 @@ export {
   clampNormalized
 } from "./constants/projection.constants.js";
 
+
+export {
+  GIBIBYTE,
+  VIDEO_UPLOAD_LIMITS,
+  SUPPORTED_VIDEO_INPUT_EXTENSIONS,
+  SUPPORTED_VIDEO_INPUT_MIME_TYPES,
+  VIDEO_PROCESSING_CONFIG
+} from "./constants/media.constants.js";
+
+
+export type {
+  Vector3D,
+  Transform3D,
+  Geometry3DType,
+  BoxGeometry3D,
+  PlaneGeometry3D,
+  SphereGeometry3D,
+  CylinderGeometry3D,
+  ConeGeometry3D,
+  Geometry3D,
+  Material3D,
+  ProjectionObject3D,
+  ProjectionCamera3D,
+  CreateObject3DRequest,
+  UpdateObject3DRequest,
+  Object3DResponse,
+  Object3DListResponse,
+  ProjectionScene3D
+} from "./types/projection-3d.types.js";
+
+
+
+export {
+  GEOMETRY_3D_TYPES,
+  PROJECTION_3D_LIMITS,
+  COORDINATE_SYSTEM_3D,
+  DEFAULT_TRANSFORM_3D,
+  DEFAULT_GEOMETRY_3D,
+  DEFAULT_MATERIAL_3D,
+  DEFAULT_PROJECTION_CAMERA_3D
+} from "./constants/projection-3d.constants.js";
+
+
+
+export {
+  object3DNameSchema,
+  position3DSchema,
+  rotation3DSchema,
+  scale3DSchema,
+  transform3DSchema,
+  dimension3DSchema,
+  geometry3DTypeSchema,
+  boxGeometry3DSchema,
+  planeGeometry3DSchema,
+  sphereGeometry3DSchema,
+  cylinderGeometry3DSchema,
+  coneGeometry3DSchema,
+  geometry3DSchema,
+  material3DSchema,
+  projectionCamera3DSchema,
+  createObject3DRequestSchema,
+  updateObject3DRequestSchema
+} from "./schemas/projection-3d.schema.js";

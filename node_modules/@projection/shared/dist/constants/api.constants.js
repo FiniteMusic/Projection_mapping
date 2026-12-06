@@ -26,6 +26,7 @@ export const PROJECT_ROUTES = {
     base: `${API_PREFIX}/projects`,
     byId: (projectId) => `${API_PREFIX}/projects/${encodeURIComponent(projectId)}`,
     surfaces: (projectId) => `${API_PREFIX}/projects/${encodeURIComponent(projectId)}/surfaces`,
+    objects3D: (projectId) => `${API_PREFIX}/projects/${encodeURIComponent(projectId)}/objects-3d`,
     media: (projectId) => `${API_PREFIX}/projects/${encodeURIComponent(projectId)}/media`
 };
 /**
@@ -33,6 +34,12 @@ export const PROJECT_ROUTES = {
  */
 export const SURFACE_ROUTES = {
     byId: (surfaceId) => `${API_PREFIX}/surfaces/${encodeURIComponent(surfaceId)}`
+};
+/**
+ * Rutas de objetos tridimensionales.
+ */
+export const OBJECT_3D_ROUTES = {
+    byId: (objectId) => `${API_PREFIX}/objects-3d/${encodeURIComponent(objectId)}`
 };
 /**
  * Rutas de recursos multimedia.
@@ -46,6 +53,7 @@ export const MEDIA_ROUTES = {
  */
 export const SESSION_ROUTES = {
     base: `${API_PREFIX}/sessions`,
+    active: `${API_PREFIX}/sessions/active`,
     byId: (sessionId) => `${API_PREFIX}/sessions/${encodeURIComponent(sessionId)}`,
     // El proyector solicita un código temporal.
     pairing: `${API_PREFIX}/sessions/pairing`,
@@ -64,7 +72,8 @@ export const API_ROUTES = {
     projects: PROJECT_ROUTES,
     surfaces: SURFACE_ROUTES,
     media: MEDIA_ROUTES,
-    sessions: SESSION_ROUTES
+    sessions: SESSION_ROUTES,
+    objects3D: OBJECT_3D_ROUTES
 };
 /**
  * Métodos HTTP admitidos.

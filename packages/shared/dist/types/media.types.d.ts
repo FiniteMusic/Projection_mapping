@@ -1,15 +1,22 @@
 import type { UUID, ISODateString, Dimensions } from "./common.types.js";
+import type { SUPPORTED_VIDEO_INPUT_EXTENSIONS, SUPPORTED_VIDEO_INPUT_MIME_TYPES } from "../constants/media.constants.js";
 /**
  * Tipos de recursos multimedia admitidos.
  */
 export type MediaType = "image" | "video";
 /**
- * Formatos MIME admitidos inicialmente.
- *
- * La compatibilidad real de reproducción
- * dependerá del navegador del proyector.
+ * Formatos multimedia normalizados y almacenados
+ * por el sistema.
  */
 export type SupportedMediaMimeType = "image/jpeg" | "image/png" | "image/webp" | "video/mp4";
+/**
+* Extensiones de video admitidas como entrada.
+*/
+export type SupportedVideoInputExtension = (typeof SUPPORTED_VIDEO_INPUT_EXTENSIONS)[number];
+/**
+ * Formatos MIME de video admitidos como entrada.
+ */
+export type SupportedVideoInputMimeType = (typeof SUPPORTED_VIDEO_INPUT_MIME_TYPES)[number];
 /**
  * Estado del procesamiento del archivo.
  */

@@ -26,11 +26,82 @@ export declare const mediaTypeSchema: z.ZodEnum<{
  * Formatos MIME admitidos.
  */
 export declare const supportedMediaMimeTypeSchema: z.ZodEnum<{
+    "video/mp4": "video/mp4";
     "image/jpeg": "image/jpeg";
     "image/png": "image/png";
     "image/webp": "image/webp";
-    "video/mp4": "video/mp4";
 }>;
+/**
+ * Extensiones admitidas para videos de entrada.
+ */
+export declare const supportedVideoInputExtensionSchema: z.ZodEnum<{
+    ".mp4": ".mp4";
+    ".mov": ".mov";
+    ".mkv": ".mkv";
+    ".webm": ".webm";
+    ".avi": ".avi";
+    ".mpeg": ".mpeg";
+    ".mpg": ".mpg";
+    ".wmv": ".wmv";
+    ".ts": ".ts";
+    ".mts": ".mts";
+    ".m2ts": ".m2ts";
+    ".3gp": ".3gp";
+}>;
+/**
+ * Formatos MIME admitidos para videos de entrada.
+ */
+export declare const supportedVideoInputMimeTypeSchema: z.ZodEnum<{
+    "video/mp4": "video/mp4";
+    "video/quicktime": "video/quicktime";
+    "video/x-matroska": "video/x-matroska";
+    "video/webm": "video/webm";
+    "video/x-msvideo": "video/x-msvideo";
+    "video/avi": "video/avi";
+    "video/mpeg": "video/mpeg";
+    "video/x-ms-wmv": "video/x-ms-wmv";
+    "video/mp2t": "video/mp2t";
+    "video/3gpp": "video/3gpp";
+}>;
+/**
+ * Tamaño permitido para un video de entrada.
+ */
+export declare const videoInputSizeBytesSchema: z.ZodNumber;
+/**
+ * Metadatos preliminares de un video de entrada.
+ *
+ * No sustituyen la inspección real del archivo
+ * realizada por Backend.
+ */
+export declare const videoUploadMetadataSchema: z.ZodObject<{
+    extension: z.ZodEnum<{
+        ".mp4": ".mp4";
+        ".mov": ".mov";
+        ".mkv": ".mkv";
+        ".webm": ".webm";
+        ".avi": ".avi";
+        ".mpeg": ".mpeg";
+        ".mpg": ".mpg";
+        ".wmv": ".wmv";
+        ".ts": ".ts";
+        ".mts": ".mts";
+        ".m2ts": ".m2ts";
+        ".3gp": ".3gp";
+    }>;
+    mimeType: z.ZodOptional<z.ZodEnum<{
+        "video/mp4": "video/mp4";
+        "video/quicktime": "video/quicktime";
+        "video/x-matroska": "video/x-matroska";
+        "video/webm": "video/webm";
+        "video/x-msvideo": "video/x-msvideo";
+        "video/avi": "video/avi";
+        "video/mpeg": "video/mpeg";
+        "video/x-ms-wmv": "video/x-ms-wmv";
+        "video/mp2t": "video/mp2t";
+        "video/3gpp": "video/3gpp";
+    }>>;
+    sizeBytes: z.ZodNumber;
+}, z.core.$strict>;
 /**
  * Estados del procesamiento multimedia.
  */
@@ -78,10 +149,10 @@ export declare const mediaFileMetadataSchema: z.ZodObject<{
         video: "video";
     }>;
     mimeType: z.ZodEnum<{
+        "video/mp4": "video/mp4";
         "image/jpeg": "image/jpeg";
         "image/png": "image/png";
         "image/webp": "image/webp";
-        "video/mp4": "video/mp4";
     }>;
     sizeBytes: z.ZodNumber;
     dimensions: z.ZodObject<{

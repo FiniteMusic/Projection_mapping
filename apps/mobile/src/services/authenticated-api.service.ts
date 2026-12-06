@@ -1,5 +1,10 @@
 
-import { apiRequest } from "./api.service";
+import {
+  apiRequest,
+  type ApiRequestOptions
+} from "./api.service";
+
+import { ApiError } from "./api-error";
 import {
   getStoredTokens,
   refreshSession,
@@ -12,14 +17,15 @@ import {
 
 function isUnauthorized(error: unknown): boolean {
   return (
-    error instanceof Error &&
-    error.message === "API request failed: 401"
+    error instanceof ApiError &&
+    error.kind === "HTTP" &&
+    error.status === 401
   );
 }
 
 export async function authenticatedRequest<T>(
   endpoint: string,
-  options: RequestInit = {}
+  options: ApiRequestOptions = {}
 ): Promise<T> {
   const tokens = await getStoredTokens();
 

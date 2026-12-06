@@ -83,7 +83,8 @@ export async function uploadMedia(
     PROJECT_ROUTES.media(projectId),
     {
       method: "POST",
-      body: formData
+      body: formData,
+      timeoutMs: 0
     }
   );
 }

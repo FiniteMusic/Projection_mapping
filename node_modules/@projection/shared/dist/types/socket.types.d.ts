@@ -1,6 +1,7 @@
 import type { UUID, ISODateString, Quad } from "./common.types.js";
 import type { Project } from "./project.types.js";
 import type { Surface } from "./surface.types.js";
+import type { ProjectionScene3D } from "./projection-3d.types.js";
 import type { MediaAsset } from "./media.types.js";
 import type { ProjectionSessionStatus, PlayerConnectionStatus } from "./session.types.js";
 /**
@@ -53,6 +54,7 @@ export interface SceneLoadPayload {
     surfaces: Surface[];
     media: MediaAsset[];
     mode: ProjectionMode;
+    scene3D?: ProjectionScene3D;
 }
 /**
  * Notificación de creación de superficie.

@@ -33,6 +33,12 @@ describe("Socket Events", () => {
 
   describe("CLIENT_SOCKET_EVENTS", () => {
 
+    it("define el evento de cambio de modo de proyección", () => {
+      expect(
+        CLIENT_SOCKET_EVENTS.PROJECTION_MODE_UPDATE
+      ).toBe("projection:mode:update");
+    });
+
     it("define el evento de incorporación a sesión", () => {
       expect(
         CLIENT_SOCKET_EVENTS.SESSION_JOIN
@@ -77,15 +83,27 @@ describe("Socket Events", () => {
       ).toBe(events.length);
     });
 
-    it("contiene seis eventos", () => {
+    it("contiene siete eventos", () => {
       expect(
         Object.keys(CLIENT_SOCKET_EVENTS)
-      ).toHaveLength(6);
+      ).toHaveLength(7);
     });
 
   });
 
   describe("SERVER_SOCKET_EVENTS", () => {
+
+    it("define el evento de sincronización del modo de proyección", () => {
+      expect(
+        SERVER_SOCKET_EVENTS.PROJECTION_MODE_UPDATED
+      ).toBe("projection:mode:updated");
+    });
+
+    it("define el evento de actualización multimedia de superficie", () => {
+      expect(
+        SERVER_SOCKET_EVENTS.SURFACE_MEDIA_UPDATE
+      ).toBe("surface:media-update");
+    });
 
     it("define el evento de estado de sesión", () => {
       expect(
@@ -149,10 +167,10 @@ describe("Socket Events", () => {
       ).toBe(events.length);
     });
 
-    it("contiene nueve eventos", () => {
+    it("contiene once eventos", () => {
       expect(
         Object.keys(SERVER_SOCKET_EVENTS)
-      ).toHaveLength(9);
+      ).toHaveLength(11);
     });
 
   });

@@ -9,6 +9,7 @@ import {
 import {
   createSession as createSessionRecord,
   getSessionForUser,
+  getOpenSessionsForUser,
   endSession as endSessionRecord
 } from "../repositories/session.repository.js";
 
@@ -26,7 +27,7 @@ export async function createProjectionSession(
     throw new Error("PROJECT_ARCHIVED");
   }
 
-  return createSessionRecord(projectId);
+  return createSessionRecord(projectId, userId);
 }
 
 export async function getProjectionSession(
@@ -72,4 +73,10 @@ export async function endProjectionSession(
   }
 
   return endedSession;
+}
+
+export async function getOpenProjectionSessions(
+  userId: string
+): Promise<ProjectionSession[]> {
+  return getOpenSessionsForUser(userId);
 }

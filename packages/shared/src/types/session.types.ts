@@ -75,6 +75,17 @@ export interface SessionResponse {
 }
 
 /**
+ * Respuesta de consulta de sesiones abiertas
+ * pertenecientes al usuario autenticado.
+ *
+ * GET /api/sessions/active
+ */
+export interface OpenSessionsResponse {
+  sessions: ProjectionSession[];
+}
+
+
+/**
  * Solicitud enviada por Android para vincular
  * un proyecto con un reproductor en espera.
  *

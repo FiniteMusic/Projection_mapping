@@ -13,6 +13,7 @@ import {
   SURFACE_ROUTES,
   MEDIA_ROUTES,
   SESSION_ROUTES,
+  OBJECT_3D_ROUTES,
   API_ROUTES,
   HTTP_METHOD,
   HTTP_STATUS,
@@ -241,9 +242,13 @@ describe("API Constants", () => {
       expect(API_ROUTES.sessions).toBe(SESSION_ROUTES);
     });
 
-    it("contiene cinco grupos de rutas", () => {
-      expect(Object.keys(API_ROUTES)).toHaveLength(5);
-    });
+      it("agrupa las rutas de objetos tridimensionales", () => {
+  expect(API_ROUTES.objects3D).toBe(OBJECT_3D_ROUTES);
+});
+
+    it("contiene seis grupos de rutas", () => {
+  expect(Object.keys(API_ROUTES)).toHaveLength(6);
+});
 
   });
 

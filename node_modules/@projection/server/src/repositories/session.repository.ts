@@ -12,6 +12,14 @@ import { pool } from "../config/database.js";
 
 import type { ResultSetHeader } from "mysql2";
 
+import {
+  assertNoOpenSession
+} from "./session-lock.repository.js";
+
+import type {
+  PoolConnection
+} from "mysql2/promise";
+
 interface SessionRow extends RowDataPacket {
   id: string;
   project_id: string;
@@ -35,29 +43,87 @@ function mapSession(row: SessionRow): ProjectionSession {
   };
 }
 
+
 export async function createSession(
-  projectId: string
+  projectId: string,
+  userId: string
 ): Promise<ProjectionSession> {
-  const id = randomUUID();
 
-  await pool.execute(
-    `INSERT INTO sessions (
-      id,
-      project_id,
-      status,
-      player_connection_status
-    ) VALUES (?, ?, 'waiting', 'disconnected')`,
-    [id, projectId]
-  );
+  const connection: PoolConnection =
+    await pool.getConnection();
 
-  const session = await getSessionById(id);
+  try {
+    await connection.beginTransaction();
 
-  if (!session) {
-    throw new Error("SESSION_CREATION_FAILED");
+    await assertNoOpenSession(connection, userId);
+
+    const [projects] =
+      await connection.execute<RowDataPacket[]>(
+        `SELECT id, status
+         FROM projects
+         WHERE id = ?
+           AND owner_id = ?
+         LIMIT 1
+         FOR UPDATE`,
+        [projectId, userId]
+      );
+
+    if (projects.length === 0) {
+      throw new Error("PROJECT_NOT_FOUND");
+    }
+
+    if (projects[0]!.status === "archived") {
+      throw new Error("PROJECT_ARCHIVED");
+    }
+
+    const id = randomUUID();
+
+    await connection.execute(
+      `INSERT INTO sessions (
+        id,
+        project_id,
+        status,
+        player_connection_status
+      ) VALUES (?, ?, 'waiting', 'disconnected')`,
+      [id, projectId]
+    );
+
+    const [rows] =
+      await connection.execute<SessionRow[]>(
+        `SELECT
+          id,
+          project_id,
+          status,
+          player_connection_status,
+          created_at,
+          updated_at,
+          ended_at
+         FROM sessions
+         WHERE id = ?
+         LIMIT 1`,
+        [id]
+      );
+
+    const row = rows[0];
+
+    if (!row) {
+      throw new Error("SESSION_CREATION_FAILED");
+    }
+
+    const session = mapSession(row);
+
+    await connection.commit();
+
+    return session;
+
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
   }
-
-  return session;
 }
+
 
 export async function getSessionById(
   sessionId: string
@@ -177,4 +243,36 @@ export async function getActiveSessionIdsByProject(
   );
 
   return rows.map(row => row.id);
+}
+
+
+export async function getOpenSessionsForUser(
+  userId: string
+): Promise<ProjectionSession[]> {
+  const [rows] = await pool.execute<SessionRow[]>(
+    `SELECT
+      s.id,
+      s.project_id,
+      s.status,
+      s.player_connection_status,
+      s.created_at,
+      s.updated_at,
+      s.ended_at
+    FROM sessions AS s
+    INNER JOIN projects AS p
+      ON p.id = s.project_id
+    WHERE p.owner_id = ?
+      AND s.status IN ('waiting', 'active')
+    ORDER BY
+      CASE
+        WHEN s.player_connection_status = 'connected'
+        THEN 0
+        ELSE 1
+      END,
+      s.updated_at DESC,
+      s.id DESC`,
+    [userId]
+  );
+
+  return rows.map(mapSession);
 }
