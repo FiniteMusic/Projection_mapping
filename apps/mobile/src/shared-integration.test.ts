@@ -1,14 +1,32 @@
 
 import {
+  describe,
+  expect,
+  it
+} from "vitest";
+
+import {
   API_PREFIX,
   DEFAULT_PROJECTION_CANVAS,
   type Project
 } from "@projection/shared";
 
-const projectId: Project["id"] = "test-project-id";
+describe("Mobile integration with Shared", () => {
+  it("imports the shared API prefix correctly", () => {
+    expect(API_PREFIX).toBe("/api");
+  });
 
-console.log("[Mobile] Shared package:", {
-  apiPrefix: API_PREFIX,
-  canvas: DEFAULT_PROJECTION_CANVAS,
-  projectId
+  it("imports the default projection canvas correctly", () => {
+    expect(DEFAULT_PROJECTION_CANVAS).toEqual({
+      width: 1280,
+      height: 720
+    });
+  });
+
+  it("supports the shared project identifier type", () => {
+    const projectId: Project["id"] = "test-project-id";
+
+    expect(typeof projectId).toBe("string");
+    expect(projectId).toBe("test-project-id");
+  });
 });

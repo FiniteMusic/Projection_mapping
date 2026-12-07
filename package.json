@@ -1,4 +1,3 @@
-
 {
   "name": "projection-mapping",
   "version": "0.1.0",
@@ -16,9 +15,12 @@
     "typecheck:mobile": "npm exec -w mobile -- tsc --noEmit",
     "typecheck:player": "npm run typecheck -w @projection/player",
     "typecheck": "npm run build:shared && npm run typecheck:shared && npm run typecheck:server && npm run typecheck:mobile && npm run typecheck:player",
-    "verify": "npm run typecheck && npm run test:shared",
+    "verify": "npm run typecheck && npm run test",
     "dev:server": "npm run build:shared && npm run dev -w @projection/server",
     "dev:player": "npm run build:shared && npm run dev -w @projection/player",
-    "dev:mobile": "npm run build:shared && npm run start -w mobile"
+    "dev:mobile": "npm run build:shared && npm run start -w mobile",
+    "test:mobile": "npm run test -w mobile",
+    "test:mobile:watch": "npm run test:watch -w mobile",
+    "test": "npm run test:shared && npm run test:mobile"
   }
 }
