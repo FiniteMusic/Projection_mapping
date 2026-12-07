@@ -450,3 +450,30 @@ export async function deleteObject3D(
 
   return result.affectedRows > 0;
 }
+
+
+/**
+ * Verifica si un objeto tridimensional existe
+ * y pertenece al proyecto indicado.
+ *
+ * Utilizado durante la sincronización en tiempo real
+ * para evitar recuperar y deserializar todos los
+ * objetos tridimensionales del proyecto.
+ *
+ * Esta operación no modifica la base de datos.
+ */
+export async function object3DBelongsToProject(
+  objectId: string,
+  projectId: string
+): Promise<boolean> {
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    `SELECT 1
+     FROM objects_3d
+     WHERE id = ?
+       AND project_id = ?
+     LIMIT 1`,
+    [objectId, projectId]
+  );
+
+  return rows.length > 0;
+}
