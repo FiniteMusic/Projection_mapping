@@ -16,11 +16,23 @@ import { getStoredTokens } from "./auth.service";
 
 const SERVER_URL = process.env.EXPO_PUBLIC_API_URL;
 
+/**
+ * Tiempo máximo de espera para la confirmación
+ * de una transformación tridimensional.
+ */
+const OBJECT_3D_ACK_TIMEOUT_MS = 3000;
+
+/**
+ * Crea una conexión Socket.IO autenticada
+ * para el controlador de proyección.
+ */
 export async function createControllerSocket(
   sessionId: string
 ): Promise<Socket> {
   if (!SERVER_URL) {
-    throw new Error("EXPO_PUBLIC_API_URL is not configured");
+    throw new Error(
+      "EXPO_PUBLIC_API_URL is not configured"
+    );
   }
 
   const tokens = await getStoredTokens();
@@ -46,11 +58,17 @@ export async function createControllerSocket(
   return socket;
 }
 
+/**
+ * Transmite una actualización temporal
+ * de una superficie bidimensional.
+ */
 export function emitSurfaceUpdate(
   socket: Socket,
   payload: SurfaceUpdatePayload
 ): void {
-  if (!socket.connected) return;
+  if (!socket.connected) {
+    return;
+  }
 
   socket.volatile.emit(
     CLIENT_SOCKET_EVENTS.SURFACE_UPDATE,
@@ -66,12 +84,18 @@ export function emitSurfaceUpdate(
   );
 }
 
+/**
+ * Solicita un cambio de modo de proyección
+ * y espera la confirmación del servidor.
+ */
 export async function emitProjectionModeUpdate(
   socket: Socket,
   payload: ProjectionModeUpdatePayload
 ): Promise<ProjectionModeUpdatedPayload> {
   if (!socket.connected) {
-    throw new Error("Controller socket is not connected");
+    throw new Error(
+      "Controller socket is not connected"
+    );
   }
 
   const response: SocketAck<ProjectionModeUpdatedPayload> =
@@ -89,20 +113,92 @@ export async function emitProjectionModeUpdate(
   return response.data;
 }
 
-
-/** Actualización efímera de la escena durante la edición. */
+/**
+ * Transmite una transformación tridimensional
+ * temporal durante la edición de una escena.
+ *
+ * Características:
+ *
+ * - Requiere una conexión activa.
+ * - Conserva la naturaleza volátil del evento.
+ * - Establece un timeout para la confirmación.
+ * - Gestiona respuestas rechazadas.
+ * - Gestiona desconexiones durante la operación.
+ * - No reintenta transformaciones obsoletas.
+ * - No realiza operaciones de persistencia.
+ *
+ * La confirmación corresponde a la aceptación
+ * del Backend, no a la renderización en Player.
+ */
 export function emitObject3DTransform(
   socket: Socket,
   payload: Object3DTransformPayload
 ): void {
-  if (!socket.connected) return;
-  socket.volatile.emit(
-    CLIENT_SOCKET_EVENTS.OBJECT_3D_TRANSFORM,
-    payload,
-    (response: SocketAck<SocketOperationAccepted>) => {
-      if (!response.ok) {
-        console.warn("[SOCKET] Object transform rejected:", response.error);
+  // Evitar transmisiones cuando no existe
+  // una conexión activa.
+  if (!socket.connected) {
+    return;
+  }
+
+  socket.volatile
+    .timeout(OBJECT_3D_ACK_TIMEOUT_MS)
+    .emit(
+      CLIENT_SOCKET_EVENTS.OBJECT_3D_TRANSFORM,
+      payload,
+      (
+        error: Error | null,
+        response?: SocketAck<SocketOperationAccepted>
+      ) => {
+        // Timeout o desconexión durante
+        // la espera de la confirmación.
+        if (error) {
+          console.warn(
+            "[SOCKET] Object transform not acknowledged:",
+            {
+              sessionId: payload.sessionId,
+              objectId: payload.objectId,
+              connected: socket.connected,
+              message: error.message
+            }
+          );
+
+          return;
+        }
+
+        // Validación defensiva de la respuesta.
+        if (
+          !response ||
+          typeof response.ok !== "boolean"
+        ) {
+          console.warn(
+            "[SOCKET] Invalid object transform acknowledgment:",
+            {
+              sessionId: payload.sessionId,
+              objectId: payload.objectId
+            }
+          );
+
+          return;
+        }
+
+        // El servidor recibió la operación,
+        // pero rechazó su procesamiento.
+        if (!response.ok) {
+          console.warn(
+            "[SOCKET] Object transform rejected:",
+            {
+              sessionId: payload.sessionId,
+              objectId: payload.objectId,
+              error: response.error
+            }
+          );
+
+          return;
+        }
+
+        // Confirmación positiva del Backend.
+        // No se genera un registro por cada éxito
+        // para evitar saturar la consola.
       }
-    }
-  );
+    );
 }
