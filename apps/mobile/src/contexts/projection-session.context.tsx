@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useCallback,
@@ -12,6 +11,10 @@ import {
 import { ApiError } from "@/services/api-error";
 
 import type { Socket } from "socket.io-client";
+
+import {
+  TransformScheduler
+} from "@/services/transform-scheduler.service";
 
 import {
   isValidQuad,
@@ -33,16 +36,13 @@ import {
 } from "@/services/socket.service";
 
 import {
-  getSession,
   getOpenSessions
 } from "@/services/session.service";
 
 import {
   saveProjectionSession,
-  getStoredProjectionSession,
   clearProjectionSession
 } from "@/services/session-storage.service";
-
 
 interface ProjectionSessionContextValue {
   session: ProjectionSession | null;
@@ -78,7 +78,6 @@ interface ProjectionSessionContextValue {
 
 }
 
-
 const ProjectionSessionContext =
   createContext<ProjectionSessionContextValue | null>(null);
 
@@ -110,6 +109,12 @@ export function ProjectionSessionProvider({
   const modeRequestIdRef = useRef(0);
 
   const socketRef = useRef<Socket | null>(null);
+  const [transformScheduler] = useState(
+    () =>
+      new TransformScheduler(
+        SOCKET_CONFIG.object3DTransformIntervalMs
+      )
+  );
   const restoringRef = useRef(false);
   const storageQueueRef = useRef<Promise<void>>(
     Promise.resolve()
@@ -117,9 +122,12 @@ export function ProjectionSessionProvider({
 
   const setSession = useCallback(
     (nextSession: ProjectionSession | null) => {
+      // Cancelar transformaciones pendientes
+      // al actualizar la sesión de proyección.
+      transformScheduler.clear();
+
       setSessionState(nextSession);
       setRestoreError(null);
-     
 
       storageQueueRef.current = storageQueueRef.current
         .then(async () => {
@@ -127,7 +135,9 @@ export function ProjectionSessionProvider({
             nextSession &&
             nextSession.status !== "ended"
           ) {
-            await saveProjectionSession(nextSession.id);
+            await saveProjectionSession(
+              nextSession.id
+            );
           } else {
             await clearProjectionSession();
           }
@@ -139,10 +149,8 @@ export function ProjectionSessionProvider({
           );
         });
     },
-    []
+    [transformScheduler]
   );
-
-  
 
 const restoreSession = useCallback(async () => {
   if (restoringRef.current) return;
@@ -201,7 +209,6 @@ const restoreSession = useCallback(async () => {
       recoveredSession.id
     );
 
-  
 } catch (error) {
   let message =
     "No fue posible recuperar la sesión de proyección.";
@@ -260,11 +267,6 @@ const restoreSession = useCallback(async () => {
 
 }, [setSession]);
 
-
-
-
-
-
   useEffect(() => {
     console.log("[RESTORE] Initialization effect executed");
 
@@ -310,7 +312,9 @@ const restoreSession = useCallback(async () => {
             sessionId
           );
         });
-          controllerSocket.on("disconnect", (reason) => {
+        controllerSocket.on("disconnect", (reason) => {
+            transformScheduler.clear();
+
             setConnected(false);
 
             modeRequestIdRef.current += 1;
@@ -327,6 +331,8 @@ const restoreSession = useCallback(async () => {
           });
 
         controllerSocket.on("connect_error", (error) => {
+          transformScheduler.clear();
+
           setConnected(false);
 
           console.warn(
@@ -386,6 +392,7 @@ const restoreSession = useCallback(async () => {
 
     return () => {
       cancelled = true;
+      transformScheduler.clear();
 
       if (socket) {
         socket.removeAllListeners();
@@ -396,8 +403,7 @@ const restoreSession = useCallback(async () => {
         socketRef.current = null;
       }
     };
-  }, [sessionId, setSession]);
-
+  }, [sessionId, setSession, transformScheduler]);
 
   const changeProjectionMode = useCallback(
     async (mode: ProjectionMode): Promise<void> => {
@@ -454,19 +460,37 @@ const restoreSession = useCallback(async () => {
     [sessionId, projectionMode]
   );
 
-  const last3DUpdate = useRef(0);
-
+  /** Programa la sincronización temporal de una transformación 3D. */
   const updateObject3DTransform = useCallback(
-    (projectId: string, objectId: string, transform: Transform3D) => {
+    (projectId: string, objectId: string, transform: Transform3D): void => {
       const socket = socketRef.current;
-      if (!socket?.connected || !session || session.status === "ended" ||
-          session.projectId !== projectId || !transform3DSchema.safeParse(transform).success) return;
-      const now = Date.now();
-      if (now - last3DUpdate.current < SOCKET_CONFIG.object3DTransformIntervalMs) return;
-      last3DUpdate.current = now;
-      emitObject3DTransform(socket, { sessionId: session.id, objectId, transform });
+
+      if (
+        !socket?.connected ||
+        !session ||
+        session.status === "ended" ||
+        session.projectId !== projectId ||
+        objectId.trim().length === 0
+      ) {
+        return;
+      }
+
+      const parsed = transform3DSchema.safeParse(transform);
+      if (!parsed.success) return;
+
+      transformScheduler.schedule(
+        {
+          sessionId: session.id,
+          objectId,
+          transform: parsed.data
+        },
+        (payload) => {
+          if (socketRef.current !== socket || !socket.connected) return;
+          emitObject3DTransform(socket, payload);
+        }
+      );
     },
-    [session]
+    [session, transformScheduler]
   );
 
   const updateSurfaceCorners = useCallback(
@@ -498,9 +522,6 @@ const restoreSession = useCallback(async () => {
     [session]
   );
 
-  
-
-    
   return (
     <ProjectionSessionContext.Provider
       value={{
