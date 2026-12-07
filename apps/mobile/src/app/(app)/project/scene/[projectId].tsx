@@ -1,6 +1,7 @@
 
 import {
   useCallback,
+  useEffect,
   useRef,
   useState
 } from "react";
@@ -18,8 +19,10 @@ import {
 import {
   useFocusEffect,
   useLocalSearchParams,
-  useRouter
+  useRouter,
+  usePreventRemove
 } from "expo-router";
+
 
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -41,7 +44,7 @@ import {
 import { colors } from "@/constants/theme";
 
 import { useProjectionSession } from "@/contexts/projection-session.context";
-import TransformPanel from "@/components/projection-3d/TransformPanel";
+import TransformPanel, { type TransformPanelHandle } from "@/components/projection-3d/TransformPanel";
 
 import Object3DCard from
   "@/components/projection-3d/Object3DCard";
@@ -53,7 +56,8 @@ import {
   getObjects3D,
   createObject3D,
   updateObject3D,
-  deleteObject3D
+  deleteObject3D,
+  restoreObject3D
 } from "@/services/projection-3d.service";
 
 const GEOMETRY_NAMES = {
@@ -66,7 +70,17 @@ const GEOMETRY_NAMES = {
 
 export default function SceneEditorScreen() {
   const router = useRouter();
-  const { updateObject3DTransform } = useProjectionSession();
+  const transformPanelRef = useRef<TransformPanelHandle>(null);
+  const dirtyRef = useRef(false);
+  const confirmationRef = useRef(false);
+  const loadingRef = useRef(true);
+  const [confirming, setConfirming] = useState(false);
+ const pendingNavigationRef =
+  useRef<(() => void) | null>(null);
+  const {
+  updateObject3DTransform,
+  cancelObject3DTransform
+  } = useProjectionSession();
   const [savingTransform, setSavingTransform] = useState(false);
 
   const { projectId } = useLocalSearchParams<{
@@ -91,6 +105,20 @@ export default function SceneEditorScreen() {
   const requestIdRef = useRef(0);
   const busyRef = useRef(false);
 
+  const [hasUnsavedChanges, setHasUnsavedChanges] =
+  useState(false);
+
+  const [editorRevision, setEditorRevision] =
+  useState(0);
+
+  const handleDirtyChange = useCallback(
+  (dirty: boolean) => {
+    dirtyRef.current = dirty;
+    setHasUnsavedChanges(dirty);
+  },
+  []
+  );
+
   const selectedObject = objects.find(
     object => object.id === selectedId
   );
@@ -98,6 +126,7 @@ export default function SceneEditorScreen() {
   const loadObjects = useCallback(async () => {
     const requestId = ++requestIdRef.current;
 
+    loadingRef.current = true;
     setLoading(true);
     setError(null);
 
@@ -129,6 +158,7 @@ export default function SceneEditorScreen() {
       }
     } finally {
       if (requestId === requestIdRef.current) {
+        loadingRef.current = false;
         setLoading(false);
       }
     }
@@ -136,7 +166,9 @@ export default function SceneEditorScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void loadObjects();
+      if (!dirtyRef.current && !busyRef.current) {
+        void loadObjects();
+      }
 
       return () => {
         requestIdRef.current++;
@@ -229,22 +261,221 @@ export default function SceneEditorScreen() {
         )
       );
     });
-  }
+}
+async function handleSaveTransform(
+      objectId: string,
+      transform: Transform3D
+    ): Promise<void> {
+      if (!projectId || busyRef.current) {
+        throw new Error(
+          "Another operation is in progress"
+        );
+      }
 
-  async function handleSaveTransform(objectId: string, transform: Transform3D) {
+      busyRef.current = true;
+
+      setBusy(true);
+      setSavingTransform(true);
+
+      try {
+        // Eliminar transformaciones programadas
+        // antes de persistir el estado definitivo.
+        cancelObject3DTransform(
+          projectId,
+          objectId
+        );
+
+        const response = await updateObject3D(
+          objectId,
+          { transform }
+        );
+
+        setObjects(current =>
+          current.map(item =>
+            item.id === objectId
+              ? response.object
+              : item
+          )
+        );
+
+        handleDirtyChange(false);
+
+      } catch (error) {
+        Alert.alert(
+          "Error",
+          "No fue posible guardar la transformación."
+        );
+
+        throw error;
+
+      } finally {
+        busyRef.current = false;
+
+        setBusy(false);
+        setSavingTransform(false);
+      }
+    }
+
+
+
+  async function handleDiscardTransform(
+    objectId: string
+  ): Promise<void> {
+    if (!projectId || busyRef.current) {
+      throw new Error(
+        "Another operation is in progress"
+      );
+    }
+
+    busyRef.current = true;
+
+    setBusy(true);
     setSavingTransform(true);
+
     try {
-      const response = await updateObject3D(objectId, { transform });
-      setObjects(current => current.map(item =>
-        item.id === objectId ? response.object : item
-      ));
+      // Cancelar eventos que todavía no
+      // fueron transmitidos.
+      cancelObject3DTransform(
+        projectId,
+        objectId
+      );
+
+      // Consultar y restaurar el estado
+      // persistido desde Backend.
+      const response =
+        await restoreObject3D(objectId);
+
+      setObjects(current =>
+        current.map(item =>
+          item.id === objectId
+            ? response.object
+            : item
+        )
+      );
+
+      handleDirtyChange(false);
+
+      // Reinicializar el panel con el objeto
+      // devuelto por Backend.
+      setEditorRevision(
+        current => current + 1
+      );
+
     } catch (error) {
-      Alert.alert("Error", "No fue posible guardar la transformación.");
+      Alert.alert(
+        "Error",
+        "No fue posible restaurar el objeto."
+      );
+
       throw error;
+
     } finally {
+      busyRef.current = false;
+
+      setBusy(false);
       setSavingTransform(false);
     }
   }
+
+
+  /** Resuelve la edición antes de ejecutar una acción incompatible. */
+  function requestEditorAction(action: () => void): void {
+    if (busyRef.current || loadingRef.current || confirmationRef.current) return;
+
+    if (!dirtyRef.current || !selectedObject) {
+      action();
+      return;
+    }
+
+    const objectId = selectedObject.id;
+    confirmationRef.current = true;
+    setConfirming(true);
+
+    function finish() {
+      confirmationRef.current = false;
+      setConfirming(false);
+    }
+
+    Alert.alert(
+      "Cambios sin guardar",
+      `Has modificado "${selectedObject.name}". ¿Qué deseas hacer antes de continuar?`,
+      [
+        { text: "Cancelar", style: "cancel", onPress: finish },
+        {
+          text: "Descartar",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              try {
+                await handleDiscardTransform(objectId);
+                action();
+              } catch {
+                // La edición permanece pendiente si falla la restauración.
+              } finally {
+                finish();
+              }
+            })();
+          }
+        },
+        {
+          text: "Guardar",
+          onPress: () => {
+            void (async () => {
+              try {
+                if (await transformPanelRef.current?.save() === true) {
+                  action();
+                }
+              } catch {
+                Alert.alert("Error", "No fue posible guardar la edición.");
+              } finally {
+                finish();
+              }
+            })();
+          }
+        }
+      ],
+      { cancelable: false }
+    );
+  }
+
+  usePreventRemove(
+    hasUnsavedChanges || busy || loading,
+
+    ({ repeat }) => {
+      if (
+        busyRef.current ||
+        busy ||
+        loading
+      ) {
+        return;
+      }
+
+      requestEditorAction(() => {
+        pendingNavigationRef.current = repeat;
+      });
+    }
+  );
+  useEffect(() => {
+  if (
+    hasUnsavedChanges ||
+    busy ||
+    loading
+  ) {
+    return;
+  }
+
+  const action =
+    pendingNavigationRef.current;
+
+  if (!action) {
+    return;
+  }
+
+  pendingNavigationRef.current = null;
+
+  action();
+
+}, [hasUnsavedChanges, busy, loading]);
 
   function handleDelete(object: ProjectionObject3D) {
     Alert.alert(
@@ -260,6 +491,9 @@ export default function SceneEditorScreen() {
           style: "destructive",
           onPress: () => {
             void runMutation(async () => {
+              if (projectId) {
+                cancelObject3DTransform(projectId, object.id);
+              }
               await deleteObject3D(object.id);
 
               setObjects(current =>
@@ -299,6 +533,7 @@ export default function SceneEditorScreen() {
           <View style={styles.navigation}>
             <Pressable
               style={styles.iconButton}
+              disabled={busy || confirming}
               onPress={() => router.back()}
               accessibilityLabel="Regresar"
             >
@@ -310,8 +545,8 @@ export default function SceneEditorScreen() {
 
             <Pressable
               style={styles.iconButton}
-              disabled={busy || loading}
-              onPress={() => void loadObjects()}
+              disabled={busy || loading || confirming}
+              onPress={() => requestEditorAction(() => { void loadObjects(); })}
               accessibilityLabel="Actualizar objetos"
             >
               <RefreshCw
@@ -368,7 +603,7 @@ export default function SceneEditorScreen() {
                   styles.primaryButton,
                   busy && styles.disabled
                 ]}
-                disabled={busy}
+                disabled={busy || confirming}
                 onPress={() =>
                   setShowGeometrySelector(value => !value)
                 }
@@ -389,9 +624,9 @@ export default function SceneEditorScreen() {
                   </Text>
 
                   <GeometrySelector
-                    disabled={busy}
+                    disabled={busy || confirming}
                     onSelect={geometry =>
-                      void handleCreate(geometry)
+                      requestEditorAction(() => { void handleCreate(geometry); })
                     }
                   />
                 </View>
@@ -434,33 +669,66 @@ export default function SceneEditorScreen() {
                     key={object.id}
                     object={object}
                     selected={selectedId === object.id}
-                    disabled={busy}
-                    onSelect={() =>
-                      setSelectedId(object.id)
-                    }
+                    disabled={busy || confirming}
+                    onSelect={() => {
+                      if (selectedId !== object.id) {
+                        requestEditorAction(() => setSelectedId(object.id));
+                      }
+                    }}
                     onToggleVisibility={() =>
-                      void handleToggleVisibility(object)
+                      requestEditorAction(() => { void handleToggleVisibility(object); })
                     }
                     onDelete={() =>
-                      handleDelete(object)
+                      requestEditorAction(() => handleDelete(object))
                     }
                   />
                 ))
               )}
-
+              {hasUnsavedChanges && (
+                <View style={styles.unsavedCard}>
+                  <Text style={styles.unsavedText}>
+                    Tienes transformaciones sin guardar.
+                  </Text>
+                </View>
+              )}
               {selectedObject && (
                 <TransformPanel
-                  key={selectedObject.id}
+                  ref={transformPanelRef}
+                  key={
+                    `${selectedObject.id}:${editorRevision}`
+                  }
                   object={selectedObject}
-                  saving={savingTransform}
+                  saving={savingTransform || busy}
                   onPreview={transform => {
-                    if (projectId) {
-                      updateObject3DTransform(projectId, selectedObject.id, transform);
+                    if (
+                      projectId &&
+                      !busyRef.current &&
+                      !confirmationRef.current
+                    ) {
+                      updateObject3DTransform(
+                        projectId,
+                        selectedObject.id,
+                        transform
+                      );
                     }
                   }}
-                  onSave={transform => handleSaveTransform(selectedObject.id, transform)}
+                  onSave={transform =>
+                    handleSaveTransform(
+                      selectedObject.id,
+                      transform
+                    )
+                  }
+                  onDiscard={() =>
+                    handleDiscardTransform(
+                      selectedObject.id
+                    )
+                  }
+                  onDirtyChange={
+                    handleDirtyChange
+                  }
                 />
               )}
+
             </>
           )}
         </ScrollView>
@@ -574,6 +842,18 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontSize: 15,
     fontWeight: "700"
+  },
+  unsavedCard: {
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: "#FFF4DE",
+    borderWidth: 1,
+    borderColor: "#F0D49A"
+  },
+  unsavedText: {
+    color: "#92400E",
+    fontSize: 13,
+    fontWeight: "600"
   },
   transformGroup: {
     gap: 8

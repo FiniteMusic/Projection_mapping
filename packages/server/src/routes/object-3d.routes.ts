@@ -30,6 +30,9 @@ import {
   Object3DRepositoryError
 } from "../repositories/object-3d.repository.js";
 
+import {
+  transformRevisionGuard
+} from "../services/transform-revision.service.js";
 export const object3DRouter = Router();
 
 object3DRouter.use(requireAuth);
@@ -193,6 +196,62 @@ object3DRouter.get(
   }
 );
 
+
+
+/**
+ * Restaura el estado persistido de un objeto 3D.
+ *
+ * No modifica MariaDB.
+ * Invalida las transformaciones temporales
+ * y sincroniza el objeto con Player.
+ */
+object3DRouter.post(
+  "/objects-3d/:objectId/restore",
+  async (req, res) => {
+    const objectId = String(
+      req.params.objectId
+    );
+
+    try {
+      const object = await getObject3DForUser(
+        objectId,
+        req.user!.id
+      );
+
+      if (!object) {
+        res.status(404).json({
+          error: "OBJECT_3D_NOT_FOUND"
+        });
+        return;
+      }
+
+      // Invalidar las transformaciones
+      // temporales anteriores.
+      transformRevisionGuard.invalidate(
+        object.id
+      );
+
+      // Recuperar el estado persistido en Player.
+      await broadcast3D(
+        req,
+        object.projectId,
+        "upsert",
+        { object }
+      );
+
+      res.status(200).json({
+        object
+      });
+
+    } catch (error) {
+      if (!handleRepositoryError(error, res)) {
+        throw error;
+      }
+    }
+  }
+);
+
+
 /**
  * Actualizar un objeto tridimensional.
  */
@@ -230,8 +289,23 @@ object3DRouter.patch(
         return;
       }
 
-      res.status(200).json({ object });
-      await broadcast3D(req, object.projectId, "upsert", { object });
+      // La escritura ya fue confirmada.
+      // Invalidar las transformaciones anteriores.
+      transformRevisionGuard.invalidate(
+        object.id
+      );
+
+      // Sincronizar el estado persistido.
+      await broadcast3D(
+        req,
+        object.projectId,
+        "upsert",
+        { object }
+      );
+
+      res.status(200).json({
+        object
+      });
 
     } catch (error) {
       if (!handleRepositoryError(error, res)) {
@@ -241,19 +315,35 @@ object3DRouter.patch(
   }
 );
 
+
+
 /**
  * Eliminar un objeto tridimensional.
  */
 object3DRouter.delete(
   "/objects-3d/:objectId",
   async (req, res) => {
-    const objectId = String(req.params.objectId);
-    const existing = await getObject3DForUser(objectId, req.user!.id);
+    const objectId = String(
+      req.params.objectId
+    );
+
+    const existing =
+      await getObject3DForUser(
+        objectId,
+        req.user!.id
+      );
+
     if (!existing) {
-      res.status(404).json({ error: "OBJECT_3D_NOT_FOUND" });
+      res.status(404).json({
+        error: "OBJECT_3D_NOT_FOUND"
+      });
       return;
     }
-    const deleted = await deleteObject3D(objectId, req.user!.id);
+
+    const deleted = await deleteObject3D(
+      objectId,
+      req.user!.id
+    );
 
     if (!deleted) {
       res.status(404).json({
@@ -262,7 +352,20 @@ object3DRouter.delete(
       return;
     }
 
+    // Invalidar transformaciones pendientes
+    // del objeto eliminado.
+    transformRevisionGuard.invalidate(
+      objectId
+    );
+
+    // Notificar la eliminación a Player.
+    await broadcast3D(
+      req,
+      existing.projectId,
+      "delete",
+      { objectId }
+    );
+
     res.status(204).send();
-    await broadcast3D(req, existing.projectId, "delete", { objectId });
   }
 );

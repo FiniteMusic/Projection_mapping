@@ -64,10 +64,15 @@ interface ProjectionSessionContextValue {
     mode: ProjectionMode
   ) => Promise<void>;
 
-  updateObject3DTransform: (
+   updateObject3DTransform: (
     projectId: string,
     objectId: string,
     transform: Transform3D
+  ) => void;
+
+  cancelObject3DTransform: (
+    projectId: string,
+    objectId: string
   ) => void;
 
   updateSurfaceCorners: (
@@ -493,6 +498,40 @@ const restoreSession = useCallback(async () => {
     [session, transformScheduler]
   );
 
+
+  /**
+   * Cancela las transformaciones tridimensionales
+   * pendientes de un objeto específico.
+   *
+   * No modifica el estado persistido en MariaDB.
+   * No cancela eventos que ya fueron transmitidos.
+   *
+   * Se utiliza antes de guardar, descartar,
+   * eliminar o abandonar la edición de un objeto.
+   */
+  const cancelObject3DTransform = useCallback(
+    (
+      projectId: string,
+      objectId: string
+    ): void => {
+      if (
+        !session ||
+        session.projectId !== projectId ||
+        objectId.trim().length === 0
+      ) {
+        return;
+      }
+
+      transformScheduler.cancel(
+        session.id,
+        objectId
+      );
+    },
+    [session, transformScheduler]
+  );
+
+
+
   const updateSurfaceCorners = useCallback(
     (
       projectId: string,
@@ -536,7 +575,8 @@ const restoreSession = useCallback(async () => {
         setSession,
         changeProjectionMode,
         updateSurfaceCorners,
-        updateObject3DTransform
+        updateObject3DTransform,
+        cancelObject3DTransform
       }}
     >
       {children}

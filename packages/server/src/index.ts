@@ -59,6 +59,10 @@ import {
   TransformSequenceTracker
 } from "./services/transform-sequence.service.js";
 
+import {
+  transformRevisionGuard
+} from "./services/transform-revision.service.js";
+
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3000);
@@ -261,17 +265,16 @@ socket.emit(
      * del objeto antes de transmitir la transformación.
      *
      * No realiza escrituras en MariaDB.
-     */
-    /**
+     *//**
      * Sincronización temporal de transformaciones 3D.
      *
-     * Valida la sesión, el controlador y la pertenencia
-     * del objeto antes de transmitir la transformación.
+     * Protecciones:
      *
-     * Controla el orden de las operaciones asíncronas
-     * para evitar la aplicación de valores obsoletos.
-     *
-     * No realiza escrituras en MariaDB.
+     * - Validación de sesión y controlador.
+     * - Validación del contrato de transformación.
+     * - Validación de pertenencia al proyecto.
+     * - Control de secuencias por conexión.
+     * - Control de revisiones por objeto.
      */
     socket.on(
       CLIENT_SOCKET_EVENTS.OBJECT_3D_TRANSFORM,
@@ -298,7 +301,6 @@ socket.emit(
           });
         };
 
-        // Validar el rol del emisor.
         if (socket.data.role !== "controller") {
           reject(
             "FORBIDDEN",
@@ -307,7 +309,6 @@ socket.emit(
           return;
         }
 
-        // Validar los datos recibidos.
         if (
           !payload ||
           payload.sessionId !== sessionId ||
@@ -321,7 +322,6 @@ socket.emit(
           return;
         }
 
-        // Validar el contrato de transformación.
         const parsed =
           transform3DSchema.safeParse(
             payload.transform
@@ -340,15 +340,19 @@ socket.emit(
             return;
           }
 
-          // Capturar el identificador antes de
-          // iniciar el procesamiento asíncrono.
           const objectId = payload.objectId;
 
-          // Asignar la secuencia en orden de recepción.
+          // Control del orden de recepción.
           const sequence =
             transformSequences.issue(objectId);
 
-          // Verificar que la sesión continúa activa.
+          // Capturar la revisión antes de iniciar
+          // cualquier operación asíncrona.
+          const revision =
+            transformRevisionGuard.capture(
+              objectId
+            );
+
           const session =
             await getSessionById(sessionId);
 
@@ -363,8 +367,6 @@ socket.emit(
             return;
           }
 
-          // Verificar existencia y pertenencia
-          // mediante la consulta optimizada de SYNC-01.
           const belongsToProject =
             await object3DBelongsToProject(
               objectId,
@@ -379,14 +381,26 @@ socket.emit(
             return;
           }
 
-          // La conexión pudo finalizar mientras
-          // se ejecutaban las consultas.
           if (!socket.connected) {
             return;
           }
 
-          // Descartar transformaciones anteriores
-          // a la última secuencia aplicada.
+          // Comprobar que ninguna operación
+          // persistente invalidó la revisión.
+          if (
+            !transformRevisionGuard.isCurrent(
+              objectId,
+              revision
+            )
+          ) {
+            reject(
+              "INVALIDATED_TRANSFORM",
+              "Transform revision is no longer valid"
+            );
+            return;
+          }
+
+          // Evitar operaciones fuera de orden.
           if (
             !transformSequences.markApplied(
               objectId,
@@ -400,8 +414,6 @@ socket.emit(
             return;
           }
 
-          // Transmitir únicamente transformaciones
-          // válidas y no obsoletas.
           socket.to(room).emit(
             SERVER_SOCKET_EVENTS.OBJECT_3D_TRANSFORM,
             {
@@ -411,7 +423,6 @@ socket.emit(
             }
           );
 
-          // Confirmar la aceptación del Backend.
           callback({
             ok: true,
             data: {
@@ -431,7 +442,6 @@ socket.emit(
         }
       }
     );
-
 
 
     socket.on(
