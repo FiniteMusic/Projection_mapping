@@ -50,10 +50,18 @@ import { getMediaByProject } from "./repositories/media.repository.js";
 
 
 import {
-  getObjects3DByProject
+  getObjects3DByProject,
+  object3DBelongsToProject
 } from "./repositories/object-3d.repository.js";
 
 
+import {
+  TransformSequenceTracker
+} from "./services/transform-sequence.service.js";
+
+import {
+  transformRevisionGuard
+} from "./services/transform-revision.service.js";
 
 
 const app = express();
@@ -110,6 +118,17 @@ io.on("connection", async (socket) => {
   }
 
   const room = getSessionRoom(sessionId);
+
+  // Control independiente de secuencias
+  // para esta conexión Socket.IO.
+  const transformSequences =
+    new TransformSequenceTracker();
+
+  // Invalidar las operaciones pendientes cuando
+  // la conexión deja de estar activa.
+  socket.once("disconnect", () => {
+    transformSequences.close();
+  });
 
   try {
     await socket.join(room);
@@ -239,54 +258,191 @@ socket.emit(
         message: payload.message
       });
     });
-
+    /**
+     * Sincronización temporal de transformaciones 3D.
+     *
+     * Valida la sesión, el controlador y la pertenencia
+     * del objeto antes de transmitir la transformación.
+     *
+     * No realiza escrituras en MariaDB.
+     *//**
+     * Sincronización temporal de transformaciones 3D.
+     *
+     * Protecciones:
+     *
+     * - Validación de sesión y controlador.
+     * - Validación del contrato de transformación.
+     * - Validación de pertenencia al proyecto.
+     * - Control de secuencias por conexión.
+     * - Control de revisiones por objeto.
+     */
     socket.on(
       CLIENT_SOCKET_EVENTS.OBJECT_3D_TRANSFORM,
       async (
         payload: Object3DTransformPayload,
-        callback: (response: SocketAck<SocketOperationAccepted>) => void
+        callback: (
+          response: SocketAck<SocketOperationAccepted>
+        ) => void
       ) => {
-        if (typeof callback !== "function") return;
-        const reject = (code: string, message: string) =>
-          callback({ ok: false, error: { code, message } });
-        if (socket.data.role !== "controller") {
-          reject("FORBIDDEN", "Only controllers may transform objects");
+        if (typeof callback !== "function") {
           return;
         }
-        if (!payload || payload.sessionId !== sessionId ||
-            typeof payload.objectId !== "string") {
-          reject("INVALID_PAYLOAD", "Invalid object3d transform payload");
-          return;
-        }
-        const parsed = transform3DSchema.safeParse(payload.transform);
-        if (!parsed.success) {
-          reject("INVALID_TRANSFORM", "Invalid transform");
-          return;
-        }
-        try {
-          const session = await getSessionById(sessionId);
-          if (!session || session.status === "ended") {
-            reject("SESSION_NOT_FOUND", "Session has ended");
-            return;
-          }
-          // Validación de pertenencia al proyecto de la sesión.
-          const objects = await getObjects3DByProject(session.projectId);
-          if (!objects.some(o => o.id === payload.objectId)) {
-            reject("OBJECT_3D_NOT_FOUND", "Object does not belong to session project");
-            return;
-          }
-          socket.to(room).emit(SERVER_SOCKET_EVENTS.OBJECT_3D_TRANSFORM, {
-            sessionId,
-            objectId: payload.objectId,
-            transform: parsed.data
+
+        const reject = (
+          code: string,
+          message: string
+        ): void => {
+          callback({
+            ok: false,
+            error: {
+              code,
+              message
+            }
           });
-          callback({ ok: true, data: { accepted: true } });
+        };
+
+        if (socket.data.role !== "controller") {
+          reject(
+            "FORBIDDEN",
+            "Only controllers may transform objects"
+          );
+          return;
+        }
+
+        if (
+          !payload ||
+          payload.sessionId !== sessionId ||
+          typeof payload.objectId !== "string" ||
+          payload.objectId.trim().length === 0
+        ) {
+          reject(
+            "INVALID_PAYLOAD",
+            "Invalid object3d transform payload"
+          );
+          return;
+        }
+
+        const parsed =
+          transform3DSchema.safeParse(
+            payload.transform
+          );
+
+        if (!parsed.success) {
+          reject(
+            "INVALID_TRANSFORM",
+            "Invalid transform"
+          );
+          return;
+        }
+
+        try {
+          if (!socket.connected) {
+            return;
+          }
+
+          const objectId = payload.objectId;
+
+          // Control del orden de recepción.
+          const sequence =
+            transformSequences.issue(objectId);
+
+          // Capturar la revisión antes de iniciar
+          // cualquier operación asíncrona.
+          const revision =
+            transformRevisionGuard.capture(
+              objectId
+            );
+
+          const session =
+            await getSessionById(sessionId);
+
+          if (
+            !session ||
+            session.status === "ended"
+          ) {
+            reject(
+              "SESSION_NOT_FOUND",
+              "Session has ended"
+            );
+            return;
+          }
+
+          const belongsToProject =
+            await object3DBelongsToProject(
+              objectId,
+              session.projectId
+            );
+
+          if (!belongsToProject) {
+            reject(
+              "OBJECT_3D_NOT_FOUND",
+              "Object does not belong to session project"
+            );
+            return;
+          }
+
+          if (!socket.connected) {
+            return;
+          }
+
+          // Comprobar que ninguna operación
+          // persistente invalidó la revisión.
+          if (
+            !transformRevisionGuard.isCurrent(
+              objectId,
+              revision
+            )
+          ) {
+            reject(
+              "INVALIDATED_TRANSFORM",
+              "Transform revision is no longer valid"
+            );
+            return;
+          }
+
+          // Evitar operaciones fuera de orden.
+          if (
+            !transformSequences.markApplied(
+              objectId,
+              sequence
+            )
+          ) {
+            reject(
+              "STALE_TRANSFORM",
+              "A newer transform has already been applied"
+            );
+            return;
+          }
+
+          socket.to(room).emit(
+            SERVER_SOCKET_EVENTS.OBJECT_3D_TRANSFORM,
+            {
+              sessionId,
+              objectId,
+              transform: parsed.data
+            }
+          );
+
+          callback({
+            ok: true,
+            data: {
+              accepted: true
+            }
+          });
         } catch (error) {
-          console.error("[Socket.IO] Object 3D transform rejected:", error);
-          reject("INTERNAL_ERROR", "Unable to transform object");
+          console.error(
+            "[Socket.IO] Object 3D transform rejected:",
+            error
+          );
+
+          reject(
+            "INTERNAL_ERROR",
+            "Unable to transform object"
+          );
         }
       }
     );
+
 
     socket.on(
       CLIENT_SOCKET_EVENTS.SURFACE_UPDATE,
