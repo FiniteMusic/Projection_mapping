@@ -55,6 +55,9 @@ import {
 } from "./repositories/object-3d.repository.js";
 
 
+import {
+  TransformSequenceTracker
+} from "./services/transform-sequence.service.js";
 
 
 const app = express();
@@ -111,6 +114,17 @@ io.on("connection", async (socket) => {
   }
 
   const room = getSessionRoom(sessionId);
+
+  // Control independiente de secuencias
+  // para esta conexión Socket.IO.
+  const transformSequences =
+    new TransformSequenceTracker();
+
+  // Invalidar las operaciones pendientes cuando
+  // la conexión deja de estar activa.
+  socket.once("disconnect", () => {
+    transformSequences.close();
+  });
 
   try {
     await socket.join(room);
@@ -248,6 +262,17 @@ socket.emit(
      *
      * No realiza escrituras en MariaDB.
      */
+    /**
+     * Sincronización temporal de transformaciones 3D.
+     *
+     * Valida la sesión, el controlador y la pertenencia
+     * del objeto antes de transmitir la transformación.
+     *
+     * Controla el orden de las operaciones asíncronas
+     * para evitar la aplicación de valores obsoletos.
+     *
+     * No realiza escrituras en MariaDB.
+     */
     socket.on(
       CLIENT_SOCKET_EVENTS.OBJECT_3D_TRANSFORM,
       async (
@@ -273,7 +298,7 @@ socket.emit(
           });
         };
 
-        // Únicamente los controladores pueden modificar objetos.
+        // Validar el rol del emisor.
         if (socket.data.role !== "controller") {
           reject(
             "FORBIDDEN",
@@ -282,7 +307,7 @@ socket.emit(
           return;
         }
 
-        // Validación de los datos recibidos.
+        // Validar los datos recibidos.
         if (
           !payload ||
           payload.sessionId !== sessionId ||
@@ -296,10 +321,11 @@ socket.emit(
           return;
         }
 
-        // Validación del contrato de transformación 3D.
-        const parsed = transform3DSchema.safeParse(
-          payload.transform
-        );
+        // Validar el contrato de transformación.
+        const parsed =
+          transform3DSchema.safeParse(
+            payload.transform
+          );
 
         if (!parsed.success) {
           reject(
@@ -310,10 +336,26 @@ socket.emit(
         }
 
         try {
-          // Verificar que la sesión continúa activa.
-          const session = await getSessionById(sessionId);
+          if (!socket.connected) {
+            return;
+          }
 
-          if (!session || session.status === "ended") {
+          // Capturar el identificador antes de
+          // iniciar el procesamiento asíncrono.
+          const objectId = payload.objectId;
+
+          // Asignar la secuencia en orden de recepción.
+          const sequence =
+            transformSequences.issue(objectId);
+
+          // Verificar que la sesión continúa activa.
+          const session =
+            await getSessionById(sessionId);
+
+          if (
+            !session ||
+            session.status === "ended"
+          ) {
             reject(
               "SESSION_NOT_FOUND",
               "Session has ended"
@@ -321,11 +363,11 @@ socket.emit(
             return;
           }
 
-          // Consultar únicamente la existencia y pertenencia
-          // del objeto, sin recuperar la escena completa.
+          // Verificar existencia y pertenencia
+          // mediante la consulta optimizada de SYNC-01.
           const belongsToProject =
             await object3DBelongsToProject(
-              payload.objectId,
+              objectId,
               session.projectId
             );
 
@@ -337,17 +379,39 @@ socket.emit(
             return;
           }
 
-          // Transmitir la transformación temporal.
+          // La conexión pudo finalizar mientras
+          // se ejecutaban las consultas.
+          if (!socket.connected) {
+            return;
+          }
+
+          // Descartar transformaciones anteriores
+          // a la última secuencia aplicada.
+          if (
+            !transformSequences.markApplied(
+              objectId,
+              sequence
+            )
+          ) {
+            reject(
+              "STALE_TRANSFORM",
+              "A newer transform has already been applied"
+            );
+            return;
+          }
+
+          // Transmitir únicamente transformaciones
+          // válidas y no obsoletas.
           socket.to(room).emit(
             SERVER_SOCKET_EVENTS.OBJECT_3D_TRANSFORM,
             {
               sessionId,
-              objectId: payload.objectId,
+              objectId,
               transform: parsed.data
             }
           );
 
-          // Confirmar que el Backend aceptó la operación.
+          // Confirmar la aceptación del Backend.
           callback({
             ok: true,
             data: {
@@ -367,6 +431,7 @@ socket.emit(
         }
       }
     );
+
 
 
     socket.on(
