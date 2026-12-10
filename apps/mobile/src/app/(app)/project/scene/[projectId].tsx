@@ -51,6 +51,8 @@ import Object3DCard from
 
 import GeometrySelector from
   "@/components/projection-3d/GeometrySelector";
+import SceneViewport from
+  "@/components/projection-3d/SceneViewport";
 
 import {
   getObjects3D,
@@ -75,6 +77,8 @@ export default function SceneEditorScreen() {
   const confirmationRef = useRef(false);
   const loadingRef = useRef(true);
   const [confirming, setConfirming] = useState(false);
+  const [viewportInteracting, setViewportInteracting] =
+  useState(false);
  const pendingNavigationRef =
   useRef<(() => void) | null>(null);
   const {
@@ -527,6 +531,7 @@ async function handleSaveTransform(
 
       <SafeAreaView style={styles.safeArea}>
         <ScrollView
+          scrollEnabled={!viewportInteracting}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.content}
         >
@@ -598,6 +603,11 @@ async function handleSaveTransform(
             </View>
           ) : (
             <>
+             <SceneViewport
+                objects={objects}
+                selectedId={selectedId}
+                onInteractionChange={setViewportInteracting}
+              />
               <Pressable
                 style={[
                   styles.primaryButton,
